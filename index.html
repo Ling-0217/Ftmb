@@ -43,7 +43,7 @@ textarea{resize:vertical;min-height:2.4em;color:var(--sub);font-size:14px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .empty{color:var(--sub);padding:18px 4px;text-align:center}
 #shareJump{display:inline-flex;align-items:center;justify-content:center;margin:0;padding:6px 14px;font-size:14px;text-decoration:none;white-space:nowrap;color:var(--ink)}#shareJump[hidden]{display:none!important}
-.share-manager,.share-migrate{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--card);margin:8px 0}.share-create{display:grid;grid-template-columns:minmax(0,1fr) 112px auto;gap:7px}.share-create input,.share-create select{min-width:0;width:100%;border:1px solid var(--line);border-radius:8px;padding:9px;background:var(--ft);color:var(--ink)}.share-list{display:grid;gap:7px;margin-top:10px}.share-row{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding-top:8px}.share-row small{display:block;color:var(--sub);font-size:12px}.share-row-actions{display:flex;gap:5px}.share-new-link{margin-top:9px;padding:9px;border-radius:8px;background:var(--ft);overflow-wrap:anywhere;font-size:13px}.share-new-link button{margin-top:6px}@media(max-width:480px){.share-create{grid-template-columns:1fr 1fr}.share-create input{grid-column:1/-1}.share-create button{grid-column:1/-1}.share-row{align-items:flex-start;flex-direction:column}.share-row-actions{width:100%}}.cloud-login-box{display:flex;gap:8px;align-items:end;flex-wrap:wrap;width:100%;margin:8px 0}.cloud-login-box label{display:block;font-size:13px;color:var(--sub);width:100%}.cloud-login-box input{flex:1;min-width:220px;background:var(--card);border:1px solid var(--line);padding:10px 12px}.cloud-login-box button{flex:none}.foot{margin-top:18px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--sub);font-size:13px}
+.share-manager,.share-migrate{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--card);margin:8px 0}.share-create{display:grid;grid-template-columns:minmax(0,1fr) 112px auto;gap:7px}.share-create input,.share-create select{min-width:0;width:100%;border:1px solid var(--line);border-radius:8px;padding:9px;background:var(--ft);color:var(--ink)}.share-list{display:grid;gap:7px;margin-top:10px}.share-row{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding-top:8px}.share-row small{display:block;color:var(--sub);font-size:12px}.share-row-actions{display:flex;gap:5px}.share-new-link{margin-top:9px;padding:9px;border-radius:8px;background:var(--ft);overflow-wrap:anywhere;font-size:13px}.share-new-link button{margin-top:6px}@media(max-width:480px){.share-create{grid-template-columns:1fr 1fr}.share-create input{grid-column:1/-1}.share-create button{grid-column:1/-1}.share-row{align-items:flex-start;flex-direction:column}.share-row-actions{width:100%}}.cloud-login-box{display:flex;gap:8px;align-items:end;flex-wrap:wrap;width:100%;margin:8px 0}.cloud-login-box label{display:block;font-size:13px;color:var(--sub);width:100%}.cloud-login-box input{flex:1;min-width:220px;background:var(--card);border:1px solid var(--line);padding:10px 12px}.cloud-login-box button{flex:none}#cloudOtpBox[hidden]{display:none!important}#cloudOtpBox input,#cloudLoginBox input{min-width:0;flex:1 1 160px}#cloudOtpBox input{letter-spacing:.12em}.foot{margin-top:18px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--sub);font-size:13px}
 .meta{flex-wrap:wrap}.pw{grid-column:2;display:flex;align-items:center;gap:6px}.pw a,.leg a{flex:none;text-decoration:none;font-size:13px}
 .leg{list-style:none;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 10px 12px;padding:8px 10px;border:1px dashed var(--line);border-radius:10px;background:var(--ft);font-size:14px;color:var(--sub)}
 .leg select,.leg input{width:auto;border-color:var(--line);padding:3px 6px;background:var(--card)}.leg input{width:64px}
@@ -969,6 +969,7 @@ main:has(#tabs .tab[data-tab="4"][aria-selected="true"]){
   </section>
   <div class="foot">
     <div class="cloud-login-box" id="cloudLoginBox"><label for="cloudEmail">電子郵件</label><input id="cloudEmail" type="email" data-keep="1" autocomplete="email" inputmode="email" placeholder="輸入已獲授權的電子郵件"><button class="btn main" id="cloudLogin" type="button">寄送登入連結</button></div>
+    <div class="cloud-login-box" id="cloudOtpBox" hidden><label for="cloudOtp">Email 登入驗證碼</label><input id="cloudOtp" type="text" data-keep="1" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="輸入 6 位數驗證碼"><button class="btn main" id="cloudVerifyOtp" type="button">驗證並登入</button><span class="sub" style="width:100%">從主畫面開啟時，請將信中的驗證碼輸入這裡，不用點登入連結。</span></div>
     <span id="cloudStatus" aria-live="polite">尚未登入：修改前請先登入，才能保存到雲端。</span>
     <section id="cloudConflictPanel" class="share-migrate" hidden>
       <b>這台裝置有尚未確認同步的行程</b>
@@ -1319,7 +1320,7 @@ async function loadShareMode(authSession=null){
   }
   try{const raw=localStorage.getItem(KEY);if(raw){const local=JSON.parse(raw);if(okS(local)&&JSON.stringify(local)!==JSON.stringify(S)&&SHARE_ROLE==='owner')pendingLocal=local;}}catch(e){}
   render();cloudStatus(recoveryConflict?'本機與雲端資料不同，已暫停同步；請先下載完整備份並選擇版本。':(({owner:'管理者',editor:'共同編輯',voter:'願望登記',viewer:'唯讀'}[SHARE_ROLE]||'分享')+'模式 · 雲端資料已載入'));
-  const login=document.getElementById('cloudLoginBox');if(login)login.hidden=true;
+  const login=document.getElementById('cloudLoginBox');if(login)login.hidden=true;const otp=document.getElementById('cloudOtpBox');if(otp)otp.hidden=true;
   const manager=document.getElementById('shareManager');if(manager)manager.hidden=SHARE_ROLE!=='owner';
   const jump=document.getElementById('shareJump');if(jump)jump.hidden=SHARE_ROLE!=='owner';
   const migrate=document.getElementById('shareMigrate');if(migrate)migrate.hidden=!pendingLocal;
@@ -2777,6 +2778,9 @@ render();
 async function cloudApplySession(session){
   cloudSession=session||null;
   EMAIL_ROLE='';
+  const otpBox=document.getElementById('cloudOtpBox'),otpInput=document.getElementById('cloudOtp');
+  if(otpBox)otpBox.hidden=!!cloudSession||LOCAL_TEST||!!SHARE_TOKEN;
+  if(otpInput&&cloudSession)otpInput.value='';
   if(!cloudSession){cloudSavedUpdatedAt='';cloudBaseSnapshot=null;}
   if(!cloudSession){
     RO=!LOCAL_TEST;
@@ -2787,7 +2791,7 @@ async function cloudApplySession(session){
     cloudStatus(LOCAL_TEST?'測試模式：本機資料不會同步雲端。':
       (recoveryReady?'尚未登入：目前顯示本機行程（唯讀），已保留完整備份。':'尚未登入：請登入後載入雲端資料。'));
     const b=document.getElementById('cloudLogin');
-    if(b){b.textContent=LOCAL_TEST?'測試模式（不登入）':'登入並同步';b.disabled=LOCAL_TEST}
+    if(b){b.textContent=LOCAL_TEST?'測試模式（不登入）':'寄送登入信';b.disabled=LOCAL_TEST}
     const em=document.getElementById('cloudEmail');if(em&&LOCAL_TEST)em.disabled=true;
     return;
   }
@@ -2858,6 +2862,33 @@ document.getElementById('recoverRemote').addEventListener('click',async()=>{
   RO=SHARE_TOKEN?!['owner','editor'].includes(SHARE_ROLE):!(cloudSession&&EMAIL_ROLE);
   await recoveryPersist(S,false);render();cloudStatus('已載入雲端版本，舊本機版另存救援副本。');
 });
+let cloudAuthBusy=false;
+function cloudAuthButtons(busy){
+  for(const id of ['cloudLogin','cloudVerifyOtp']){
+    const b=document.getElementById(id);if(b)b.disabled=busy||LOCAL_TEST;
+  }
+}
+document.getElementById('cloudVerifyOtp').addEventListener('click',async()=>{
+  if(LOCAL_TEST||cloudSession||SHARE_TOKEN||cloudAuthBusy)return;
+  if(!sb){cloudStatus('雲端服務尚未載入，請重新整理。');return}
+  const emailInput=document.getElementById('cloudEmail'),otpInput=document.getElementById('cloudOtp');
+  const email=emailInput.value.trim(),token=otpInput.value.trim();
+  if(!email||!emailInput.checkValidity()){cloudStatus('請輸入收到登入信的電子郵件。');emailInput.focus();return}
+  if(!/^[0-9]{6}$/.test(token)){cloudStatus('請輸入 6 位數驗證碼。');otpInput.focus();return}
+  cloudAuthBusy=true;cloudAuthButtons(true);cloudStatus('正在驗證…');
+  try{
+    const {data,error}=await sb.auth.verifyOtp({email,token,type:'email'});
+    if(error)throw error;
+    if(!data?.session)throw new Error('沒有取得登入狀態，請重試。');
+    otpInput.value='';
+    cloudStatus('驗證成功，正在載入雲端資料…');
+    // SIGNED_IN uses the existing session and conflict-handling path.
+  }catch(e){cloudStatus('驗證失敗，請確認電子郵件及最新驗證碼；過期請重新寄送。'+(e.message?' '+e.message:''))}
+  finally{cloudAuthBusy=false;cloudAuthButtons(false)}
+});
+document.getElementById('cloudOtp').addEventListener('keydown',e=>{
+  if(e.key==='Enter'){e.preventDefault();document.getElementById('cloudVerifyOtp').click()}
+});
 document.getElementById('cloudLogin').addEventListener('click',async()=>{
   if(!sb){flash('雲端服務尚未載入，請重新整理');return}
   if(cloudSession){
@@ -2874,13 +2905,16 @@ document.getElementById('cloudLogin').addEventListener('click',async()=>{
   const emailInput=document.getElementById('cloudEmail');
   const email=emailInput?emailInput.value:'';
   if(!email||!email.trim()){cloudStatus('請先輸入已獲授權的電子郵件。');if(emailInput)emailInput.focus();return;}
-  cloudStatus('正在寄送登入連結…');
+  if(LOCAL_TEST||cloudAuthBusy)return;
+  cloudAuthBusy=true;cloudAuthButtons(true);
+  cloudStatus('正在寄送登入信…');
   try{
     const {error}=await sb.auth.signInWithOtp({email:email.trim(),options:{emailRedirectTo:window.location.origin+window.location.pathname+(USE_V2_BACKEND?'?backend=v2':'?backend=v1')}});
     if(error)throw error;
-    cloudStatus('登入連結已寄出，請開啟電子郵件並點擊連結，再回到此網站。');
-    flash('已寄出登入連結，請查看電子郵件',4000);
-  }catch(e){cloudStatus('無法寄送登入連結：雲端連線失敗。'+(e.message||'請稍後再試'))}
+    cloudStatus('登入信已寄出。主畫面 App 請輸入信中的 6 位數驗證碼；瀏覽器也可使用登入連結。');
+    flash('已寄出登入信，請查看電子郵件',4000);
+  }catch(e){cloudStatus('無法寄送登入信：'+(e.message||'請稍後再試'))}
+  finally{cloudAuthBusy=false;cloudAuthButtons(false)}
 });
 (async()=>{
   await recoveryBoot();
