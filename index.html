@@ -1010,11 +1010,11 @@ main:has(#tabs .tab[data-tab="4"][aria-selected="true"]){
 const USE_V2_BACKEND=true;
 const SUPABASE_URL='https://jydtzgtrkzjehvzezeag.supabase.co';
 const SUPABASE_KEY='sb_publishable_3UASpj3vXgzrQcYStsXNUQ_tAhZktA6';
-const RECOVERY_KEY='current-v2';
+const RECOVERY_KEY=new URLSearchParams(location.search).get('localtest')==='1'?'edit-test-20261213':'current-v2';
 const SHARE_TOKEN_STORE_KEY='trip-share-token-v2';
 let sb=null,cloudSession=null,cloudTimer=0,cloudBooted=false;
 const cloudStatus=t=>{const e=document.getElementById('cloudStatus');if(e)e.textContent=t};
-const KEY='trip-planner-v1';
+const KEY=LOCAL_TEST?'trip-planner-edit-test-20261213':'trip-planner-v1';
 const LOCAL_TEST=new URLSearchParams(location.search).get('localtest')==='1';
 const uid=()=>Math.random().toString(36).slice(2,9);
 const blank=()=>({title:'',start:'',cur:0,days:[{name:'',items:[]}]});
@@ -1033,6 +1033,25 @@ let cloudSaving=false,cloudRevision=0,cloudRetryMs=15000,cloudRetryHandle=0,clou
 let cloudSavedUpdatedAt=''; // Database version token for safe, conditional saves.
 let cloudBaseSnapshot=null; // Exact full state last confirmed by database.
 let shareSaving=false,shareRetryMs=15000,shareRetryHandle=0,shareRevision=0;
+let cloudLoadRetry=0,cloudLoadBusy=false,cloudLoadEpoch=0,recoveryFirstDirtyAt=0;
+function cloneTripData(value){
+  if(Array.isArray(value))return value.map(v=>v===undefined?null:cloneTripData(v));
+  if(value&&typeof value==='object'){
+    const out={};
+    for(const k of Object.keys(value))if(value[k]!==undefined)
+      Object.defineProperty(out,k,{value:cloneTripData(value[k]),enumerable:true,writable:true,configurable:true});
+    return out;
+  }
+  return value;
+}
+function editorActive(){
+  const a=document.activeElement;
+  return !!(a&&a.closest('main')&&a.matches('input,textarea,select,[contenteditable="true"]'))||
+    !!(DINE_DRAFT||WISH_DRAFT||BACKUP_DRAFT||EXP_DRAFT||
+      (V==='tax'&&Object.values(TAX_DRAFT||{}).some((v,i)=>i<5&&v!==''))||
+      (V==='notice'&&Array.from(document.querySelectorAll('.notice-editor input:not([type=hidden]),.notice-editor textarea')).some(x=>x.value.trim())));
+}
+
 function recoveryDB(){
   return new Promise(resolve=>{
     if(!window.indexedDB)return resolve(null);
@@ -1061,7 +1080,7 @@ async function recoveryRead(key=RECOVERY_KEY){
 }
 function recoveryPersist(state,dirty,key=RECOVERY_KEY){
   let snapshot;
-  try{snapshot=JSON.parse(JSON.stringify(state))}catch(e){return Promise.resolve(false)}
+  try{snapshot=cloneTripData(state)}catch(e){return Promise.resolve(false)}
   const job=async()=>{
     const db=await recoveryDB();
     if(!db){if(!localSaveWarningShown){localSaveWarningShown=true;cloudStatus('本機備份不可用，請立即下載完整行程備份。')}return false}
@@ -1094,7 +1113,8 @@ async function recoveryBoot(){
 function recoverySave(dirty=true){
   recoveryDirty=dirty;
   clearTimeout(recoveryTimer);
-  recoveryTimer=setTimeout(()=>recoveryPersist(S,dirty),100);
+  const now=Date.now();if(!recoveryFirstDirtyAt)recoveryFirstDirtyAt=now;
+  recoveryTimer=setTimeout(()=>{recoveryFirstDirtyAt=0;recoveryPersist(S,recoveryDirty)},Math.min(400,Math.max(0,2000-(now-recoveryFirstDirtyAt))));
 }
 window.addEventListener('pagehide',()=>{if(recoveryDirty)recoveryPersist(S,true)});
 function showCloudConflict(remote){
@@ -1153,6 +1173,25 @@ async function exportCompleteTrip(){
   }finally{button.disabled=false}
 }
 
+/* Compute cloud differences away from the UI thread when supported. */
+async function buildTripPatchAsync(before,after){
+  if(typeof Worker==='undefined')return buildTripPatch(before,after);
+  let worker,url;
+  try{
+    const source='const canon='+canon.toString()+';'+collectTripPatch.toString()+'\n'+buildTripPatch.toString()+'\nself.onmessage=e=>{try{self.postMessage({patch:buildTripPatch(e.data.before,e.data.after)})}catch(err){self.postMessage({error:String(err)})}};';
+    url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
+    worker=new Worker(url);
+    return await new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(new Error('比對逾時')),45000);
+      worker.onmessage=e=>{clearTimeout(timer);e.data.error?reject(new Error(e.data.error)):resolve(e.data.patch)};
+      worker.onerror=e=>{clearTimeout(timer);reject(new Error(e.message||'背景比對失敗'))};
+      try{worker.postMessage({before,after})}catch(e){clearTimeout(timer);reject(e)}
+    });
+  }catch(e){
+    if(editorActive())throw new Error('背景比對暫不可用，保留本機修改後再試');
+    return buildTripPatch(before,after);
+  }finally{if(worker)worker.terminate();if(url)URL.revokeObjectURL(url)}
+}
 /* Only send changed fields, not the entire multi-megabyte itinerary/photo bundle. */
 function collectTripPatch(before,after,path,output){
   if(before===after)return;
@@ -1198,7 +1237,7 @@ function buildTripPatch(before,after){
 const save=()=>{if(RO)return;
   pruneTripPhotos();
   cloudRevision++;shareRevision++;recoverySave(true);
-  cloudStatus('本機修改已記錄，雲端尚待確認儲存…');
+  cloudStatus('本機修改待暫存，雲端尚待確認儲存…');
   if(LOCAL_TEST){cloudStatus('測試模式：已暫存到此裝置，不會同步雲端。');return}
   if(recoveryConflict){cloudStatus('偵測到不同版本：請先備份，再選擇以本機或雲端為準。');return}
   if(SHARE_TOKEN&&sb&&['owner','editor'].includes(SHARE_ROLE)){
@@ -1213,11 +1252,11 @@ async function cloudShareSaveNow(){
   if(!SHARE_TOKEN||!sb||!['owner','editor'].includes(SHARE_ROLE)||!shareDirty||recoveryConflict||shareSaving)return;
   shareSaving=true;
   const revision=shareRevision;
-  const snapshot=JSON.parse(JSON.stringify(S));
+  const snapshot=cloneTripData(S);
   shareDirty=false;cloudStatus('正在同步共同編輯的修改…');
   try{
     if(!shareUpdated||!shareBaseSnapshot)throw new Error('尚未取得分享資料的雲端版本，停止覆蓋');
-    const patch=buildTripPatch(shareBaseSnapshot,snapshot);
+    const patch=await buildTripPatchAsync(shareBaseSnapshot,snapshot);
     if(patch.length){
       const {data,error}=await sb.rpc('trip_share_apply_patch',{
         p_token:SHARE_TOKEN,p_expected_updated_at:shareUpdated,p_patch:patch
@@ -1230,7 +1269,7 @@ async function cloudShareSaveNow(){
           if(remote&&okS(remote.data)){
             shareUpdated=remote.updated_at;
             shareBaseSnapshot=JSON.parse(JSON.stringify(remote.data));
-            showCloudConflict(remote.data);RO=true;render();
+            showCloudConflict(remote.data);
           }
         }
         throw error;
@@ -1271,9 +1310,10 @@ async function cloudShareSaveNow(){
 }
 
 async function pollSharedState(){
-  if(!SHARE_TOKEN||!sb||document.hidden||shareDirty||recoveryDirty||recoveryConflict)return;
+  if(!SHARE_TOKEN||!sb||document.hidden||shareDirty||shareSaving||recoveryDirty||recoveryConflict||editorActive())return;
+  const startRevision=shareRevision,startToken=SHARE_TOKEN;
   try{const {data,error}=await sb.rpc('trip_share_get',{p_token:SHARE_TOKEN});if(error)throw error;
-    if(data.updated_at&&data.updated_at!==shareUpdated&&!shareDirty){if(okS(data.data)){S=data.data;shareUpdated=data.updated_at;shareBaseSnapshot=JSON.parse(JSON.stringify(data.data));if(SHARE_ROLE!=='voter')recoverySave(false);render();cloudStatus('已取得最新共同資料 · '+new Date().toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'}));}}
+    if(data.updated_at&&data.updated_at!==shareUpdated&&!shareDirty&&!shareSaving&&!recoveryDirty&&!editorActive()&&startRevision===shareRevision&&startToken===SHARE_TOKEN){if(okS(data.data)){S=data.data;shareUpdated=data.updated_at;shareBaseSnapshot=JSON.parse(JSON.stringify(data.data));if(SHARE_ROLE!=='voter')recoverySave(false);render();cloudStatus('已取得最新共同資料 · '+new Date().toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'}));}}
   }catch(e){cloudStatus('同步連線中斷：'+(e.message||'請檢查分享連結'))}
 }
 function shareUrl(token){return window.location.origin+location.pathname+(USE_V2_BACKEND?'?backend=v2&share=':'?backend=v1&share=')+encodeURIComponent(token)}
@@ -1348,12 +1388,12 @@ async function cloudSaveNow(){
   if(!sb||!cloudSession||RO||recoveryConflict||cloudSaving)return;
   cloudSaving=true;cloudResave=false;
   const revision=cloudRevision;
-  const snapshot=JSON.parse(JSON.stringify(S));
+  const snapshot=cloneTripData(S);
   cloudStatus('正在保存本次修改到雲端…');
   try{
     if(!cloudSavedUpdatedAt||!cloudBaseSnapshot)
       throw new Error('尚未取得雲端基準版本，停止覆寫');
-    const patch=buildTripPatch(cloudBaseSnapshot,snapshot);
+    const patch=await buildTripPatchAsync(cloudBaseSnapshot,snapshot);
     if(patch.length>0){
       const {data:updatedTime,error}=await sb.rpc('trip_state_apply_patch',{
         p_expected_updated_at:cloudSavedUpdatedAt,p_patch:patch
@@ -1368,7 +1408,7 @@ async function cloudSaveNow(){
             cloudSavedUpdatedAt=remote.updated_at;
             cloudBaseSnapshot=JSON.parse(JSON.stringify(remote.data));
             showCloudConflict(remote.data);
-            RO=true;render();
+            // Keep local editing active; the conflict flag prevents cloud writes.
           }
         }
         throw error;
@@ -2792,8 +2832,14 @@ function startSync(){
 render();
 async function cloudApplySession(session){
   const previousUser=cloudSession?.user?.id;
+  const sameUser=!!session&&previousUser===session.user?.id;
+  if(sameUser&&cloudLoadBusy)return;
+  const epoch=++cloudLoadEpoch;
+  clearTimeout(cloudLoadRetry);
+  cloudLoadBusy=!!session;
   cloudSession=session||null;
-  EMAIL_ROLE='';
+  if(!sameUser)EMAIL_ROLE='';
+  const startRevision=cloudRevision;
   if(previousUser!==cloudSession?.user?.id)clearCloudPasswords();
   updateCloudAuthUI();
   if(!cloudSession){cloudSavedUpdatedAt='';cloudBaseSnapshot=null;}
@@ -2814,6 +2860,7 @@ async function cloudApplySession(session){
   const b=document.getElementById('cloudLogin');if(b)b.textContent='登出';
   try{
     const {data:member,error:memberError}=await sb.from('trip_members').select('role').ilike('email',email).maybeSingle();
+    if(epoch!==cloudLoadEpoch)return;
     if(memberError)throw memberError;
     if(!member||!['owner','editor'].includes(member.role)){
       RO=true;render();cloudStatus('已登入 '+email+'，但尚未獲得編輯權限。');return;
@@ -2821,27 +2868,37 @@ async function cloudApplySession(session){
     EMAIL_ROLE=member.role;
     updateCloudAuthUI();
     const {data:row,error:loadError}=await sb.from('trip_state').select('data,updated_at').eq('id','main').maybeSingle();
+    if(epoch!==cloudLoadEpoch)return;
     if(loadError)throw loadError;
     cloudSavedUpdatedAt=row?.updated_at||'';
     cloudBaseSnapshot=row&&okS(row.data)?JSON.parse(JSON.stringify(row.data)):null;
-    if(recoveryDirty&&okS(S)&&(!row||!okS(row.data)||canon(S)!==canon(row.data))){
+    if((recoveryDirty||cloudRevision!==startRevision||editorActive())&&okS(S)&&(!row||!okS(row.data)||canon(S)!==canon(row.data))){
       showCloudConflict(row&&okS(row.data)?row.data:{});
-      RO=true;render();
-      cloudStatus('偵測到本機未同步的內容，暫停自動上傳。請先下載完整備份再選擇版本。');
+      const wasRO=RO;RO=false;if(wasRO)render();
+      cloudStatus('偵測到本機未同步的內容，暫停自動上傳。你可繼續本機編輯；請先下載完整備份再選擇版本。');
     }else if(row&&okS(row.data)){
-      S=row.data;RO=false;recoveryDirty=false;showCloudConflict(null);
+      const wasRO=RO,keepScreen=editorActive()||cloudRevision!==startRevision;
+      if(!keepScreen)S=row.data;
+      RO=false;recoveryDirty=false;showCloudConflict(null);
       recoveryPersist(S,false);
-      render();cloudStatus('雲端資料已載入 · '+email);
+      if(!keepScreen||wasRO)render();cloudStatus('雲端資料已載入 · '+email);
     }else{
       RO=true;showCloudConflict({});
       render();cloudStatus('雲端尚無行程。已保留本機資料，請先備份再手動選擇上傳。');
     }
     await renderShareManager();
   }catch(e){
+    if(epoch!==cloudLoadEpoch)return;
     console.error('Supabase init failed',e);
-    RO=true;render();
-    cloudStatus('雲端連線失敗：本機資料仍保留，請先下載備份。'+(e.message||'稍後重試'));
-  }
+    if(['owner','editor'].includes(EMAIL_ROLE)&&recoveryReady&&okS(S)){
+      const wasRO=RO;RO=false;if(wasRO)render();
+      cloudStatus('雲端連線失敗：可繼續本機編輯，雲端尚未確認；請先下載備份。'+(e.message||''));
+      if(!cloudSavedUpdatedAt||!cloudBaseSnapshot)cloudLoadRetry=setTimeout(()=>{if(cloudSession&&cloudSession.user.id===session.user.id)cloudApplySession(cloudSession)},30000);
+    }else{
+      RO=true;render();
+      cloudStatus('雲端連線失敗：本機資料仍保留，請先下載備份。'+(e.message||'稍後重試'));
+    }
+  }finally{if(epoch===cloudLoadEpoch)cloudLoadBusy=false}
 }
 document.addEventListener('click',async e=>{
   const create=e.target.closest('#share-create-btn');
@@ -2979,12 +3036,13 @@ document.getElementById('cloudLogin').addEventListener('click',async()=>{
 (async()=>{
   await recoveryBoot();
   try{
-    if(!window.supabase||!window.supabase.createClient)throw new Error('Supabase 程式載入失敗');
-    sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
     if(LOCAL_TEST){
+      sb=null;
       SHARE_TOKEN='';SHARE_ROLE='';
       await cloudApplySession(null);
     }else{
+      if(!window.supabase||!window.supabase.createClient)throw new Error('Supabase 程式載入失敗');
+      sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
       const {data:{session}}=await sb.auth.getSession();
       const shared=await loadShareMode(session);
       if(!shared)await cloudApplySession(session);
@@ -3000,6 +3058,7 @@ document.getElementById('cloudLogin').addEventListener('click',async()=>{
                  if(!shared)await cloudApplySession(session);
                }catch(e){console.error('Login/share reconciliation failed',e);cloudStatus('登入後切換權限失敗：'+(e.message||'請重新整理'))}
              }else if(!SHARE_TOKEN&&(event==='SIGNED_IN'||event==='SIGNED_OUT')){
+               if(event==='SIGNED_IN'&&session?.user?.id===cloudSession?.user?.id&&(cloudLoadBusy||EMAIL_ROLE)){cloudSession=session;return;}
                await cloudApplySession(session);
              }
            },0);
