@@ -1010,12 +1010,13 @@ main:has(#tabs .tab[data-tab="4"][aria-selected="true"]){
 const USE_V2_BACKEND=true;
 const SUPABASE_URL='https://jydtzgtrkzjehvzezeag.supabase.co';
 const SUPABASE_KEY='sb_publishable_3UASpj3vXgzrQcYStsXNUQ_tAhZktA6';
-const RECOVERY_KEY=new URLSearchParams(location.search).get('localtest')==='1'?'edit-test-20261213':'current-v2';
+const CLOUD_PREVIEW=new URLSearchParams(location.search).get('cloudpreview')==='1';
+const RECOVERY_KEY=CLOUD_PREVIEW?'cloud-read-preview-20261213':new URLSearchParams(location.search).get('localtest')==='1'?'edit-test-20261213':'current-v2';
 const SHARE_TOKEN_STORE_KEY='trip-share-token-v2';
 let sb=null,cloudSession=null,cloudTimer=0,cloudBooted=false;
 const cloudStatus=t=>{const e=document.getElementById('cloudStatus');if(e)e.textContent=t};
 const LOCAL_TEST=new URLSearchParams(location.search).get('localtest')==='1';
-const KEY=LOCAL_TEST?'trip-planner-edit-test-20261213':'trip-planner-v1';
+const KEY=CLOUD_PREVIEW?'trip-cloud-read-preview-20261213':LOCAL_TEST?'trip-planner-edit-test-20261213':'trip-planner-v1';
 const uid=()=>Math.random().toString(36).slice(2,9);
 const blank=()=>({title:'',start:'',cur:0,days:[{name:'',items:[]}]});
 let S=blank(),RO=true;
@@ -1126,7 +1127,49 @@ function showCloudConflict(remote){
   const panel=document.getElementById('cloudConflictPanel');
   if(panel)panel.hidden=!recoveryConflict;
 }
+let cloudPreviewLoading=false;
+const mediaPattern=/^@trip-media-v3:([0-9a-f]{64})$/;
+function mapPackedMedia(value,convert){
+  if(typeof value==='string'){const m=value.match(mediaPattern);return m?convert(m[1]):value}
+  if(Array.isArray(value))return value.map(v=>mapPackedMedia(v,convert));
+  if(value&&typeof value==='object'){
+    if(Object.keys(value).length===1&&typeof value['@trip-media-v3-literal']==='string')return value['@trip-media-v3-literal'];
+    return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,mapPackedMedia(v,convert)]));
+  }
+  return value;
+}
+async function loadCloudTrip(onManifest,onProgress){
+  try{
+    const {data:manifest,error}=await sb.rpc('trip_read_manifest_v4');
+    if(error)throw error;
+    if(!manifest||!okS(manifest.data)||!manifest.updated_at)throw new Error('雲端行程尚未準備好');
+    const ids=new Set();mapPackedMedia(manifest.data,id=>{ids.add(id);return ''});
+    const list=[...ids],images=new Map();
+    if(onManifest)onManifest(manifest,list.length);
+    const batches=[];for(let i=0;i<list.length;i+=4)batches.push(list.slice(i,i+4));
+    let cursor=0;
+    async function getBatch(){
+      while(cursor<batches.length){
+        const batch=batches[cursor++];
+        const {data,error}=await sb.rpc('trip_read_images_v4',{p_ids:batch,p_updated_at:manifest.updated_at});
+        if(error)throw error;
+        for(const id of batch){
+          const photo=data?.[id];
+          if(typeof photo!=='string'||!photo.startsWith('data:image/'))throw new Error('有照片尚未完整讀取，停止使用不完整的行程');
+          images.set(id,photo);
+        }
+        if(onProgress)onProgress(images.size,list.length);
+      }
+    }
+    await Promise.all(Array.from({length:Math.min(3,batches.length)},getBatch));
+    const {data:check,error:checkError}=await sb.rpc('trip_read_manifest_v4');
+    if(checkError)throw checkError;
+    if(check?.updated_at!==manifest.updated_at)throw new Error('讀取期間雲端版本已變動，請重新讀取');
+    return {data:{data:mapPackedMedia(manifest.data,id=>images.get(id)),updated_at:manifest.updated_at},error:null};
+  }catch(error){return {data:null,error}}
+}
 async function exportCompleteTrip(){
+  if(cloudPreviewLoading){cloudStatus('照片尚未完整讀取，請勿下載不完整備份。');return;}
   const button=document.getElementById('backupTrip');
   const status=document.getElementById('backupStatus');
   const initialRevision=cloudRevision;
@@ -1138,7 +1181,7 @@ async function exportCompleteTrip(){
   try{
     const pending=recoveryDirty||cloudSaving||cloudResave||!!cloudRetryHandle||!!recoveryConflict;
     if(sb&&cloudSession&&EMAIL_ROLE&&!SHARE_TOKEN&&!pending){
-      const {data:row,error}=await sb.from('trip_state').select('data,updated_at').eq('id','main').single();
+      const {data:row,error}=await loadCloudTrip();
       if(error)throw error;
       if(!row||!okS(row.data))throw new Error('雲端沒有完整行程');
       cloudUpdatedAt=row.updated_at;
@@ -1238,7 +1281,7 @@ function buildTripPatch(before,after){
   return summary;
 }
 
-const save=()=>{if(RO)return;
+const save=()=>{if(RO||CLOUD_PREVIEW)return;
   pruneTripPhotos();
   cloudRevision++;shareRevision++;recoverySave(true);
   cloudStatus('本機修改待暫存，雲端尚待確認儲存…');
@@ -1253,7 +1296,7 @@ const save=()=>{if(RO)return;
   }else cloudStatus('目前只暫存在此裝置；登入與雲端恢復後再同步。');
 };
 async function cloudShareSaveNow(){
-  if(!SHARE_TOKEN||!sb||!['owner','editor'].includes(SHARE_ROLE)||!shareDirty||recoveryConflict||shareSaving)return;
+  if(CLOUD_PREVIEW||!SHARE_TOKEN||!sb||!['owner','editor'].includes(SHARE_ROLE)||!shareDirty||recoveryConflict||shareSaving)return;
   shareSaving=true;
   const revision=shareRevision;
   const snapshot=cloneTripData(S);
@@ -1324,6 +1367,7 @@ async function pollSharedState(){
 }
 function shareUrl(token){return window.location.origin+location.pathname+(USE_V2_BACKEND?'?backend=v2&share=':'?backend=v1&share=')+encodeURIComponent(token)}
 function canManageShares(){
+  if(CLOUD_PREVIEW)return false;
   return !!((SHARE_TOKEN&&SHARE_ROLE==='owner')||(!SHARE_TOKEN&&cloudSession&&EMAIL_ROLE==='owner'));
 }
 async function renderShareManager(){
@@ -1391,7 +1435,7 @@ async function loadShareMode(authSession=null){
 }
 
 async function cloudSaveNow(){
-  if(!sb||!cloudSession||RO||recoveryConflict||cloudSaving)return;
+  if(CLOUD_PREVIEW||!sb||!cloudSession||RO||recoveryConflict||cloudSaving)return;
   cloudSaving=true;cloudResave=false;
   const revision=cloudRevision;
   const snapshot=cloneTripData(S);
@@ -1409,8 +1453,7 @@ async function cloudSaveNow(){
       if(error){
         const conflict=error.code==='40001'||/Trip version conflict|Trip version changed/.test(error.message||'');
         if(conflict){
-          const {data:remote, error:readError}=await sb.from('trip_state')
-            .select('data,updated_at').eq('id','main').maybeSingle();
+          const {data:remote, error:readError}=await loadCloudTrip();
           if(readError)throw readError;
           if(remote&&okS(remote.data)){
             cloudSavedUpdatedAt=remote.updated_at;
@@ -2875,7 +2918,27 @@ async function cloudApplySession(session){
     }
     EMAIL_ROLE=member.role;
     updateCloudAuthUI();
-    const {data:row,error:loadError}=await sb.from('trip_state').select('data,updated_at').eq('id','main').maybeSingle();
+    if(CLOUD_PREVIEW){
+      RO=true;cloudPreviewLoading=true;
+      document.getElementById('backupTrip').disabled=true;
+      document.getElementById('copy').disabled=true;
+    }
+    const {data:row,error:loadError}=await loadCloudTrip(CLOUD_PREVIEW?(manifest,total)=>{
+      if(epoch!==cloudLoadEpoch)return;
+      S=mapPackedMedia(manifest.data,()=> '');
+      RO=true;render();
+      cloudStatus('唯讀雲端測試：文字已載入，正在分批讀取 '+total+' 張照片…');
+    }:null,CLOUD_PREVIEW?(done,total)=>{
+      if(epoch===cloudLoadEpoch)cloudStatus('唯讀雲端測試：已讀取 '+done+' / '+total+' 張照片…');
+    }:null);
+    if(CLOUD_PREVIEW&&epoch===cloudLoadEpoch&&!loadError&&row&&okS(row.data)){
+      S=row.data;RO=true;cloudPreviewLoading=false;
+      cloudSavedUpdatedAt=row.updated_at;cloudBaseSnapshot=cloneTripData(row.data);
+      document.getElementById('backupTrip').disabled=false;
+      document.getElementById('copy').disabled=false;
+      render();cloudStatus('唯讀雲端測試：完整文字及照片已讀取，未修改正式資料。');
+      return;
+    }
     if(epoch!==cloudLoadEpoch)return;
     if(loadError)throw loadError;
     cloudSavedUpdatedAt=row?.updated_at||'';
@@ -2898,6 +2961,7 @@ async function cloudApplySession(session){
   }catch(e){
     if(epoch!==cloudLoadEpoch)return;
     console.error('Supabase init failed',e);
+    if(CLOUD_PREVIEW){RO=true;cloudPreviewLoading=true;render();cloudStatus('唯讀雲端測試：讀取尚未完整，禁止匯出或修改。'+(e.message||''));return;}
     if(['owner','editor'].includes(EMAIL_ROLE)&&recoveryReady&&okS(S)){
       const wasRO=RO;RO=false;if(wasRO)render();
       cloudStatus('雲端連線失敗：可繼續本機編輯，雲端尚未確認；請先下載備份。'+(e.message||''));
@@ -3033,7 +3097,7 @@ document.getElementById('cloudLogin').addEventListener('click',async()=>{
   cloudAuthBusy=true;cloudAuthButtons(true);
   cloudStatus('正在寄送登入信…');
   try{
-    const {error}=await sb.auth.signInWithOtp({email:email.trim(),options:{emailRedirectTo:window.location.origin+window.location.pathname+(USE_V2_BACKEND?'?backend=v2':'?backend=v1')}});
+    const {error}=await sb.auth.signInWithOtp({email:email.trim(),options:{emailRedirectTo:window.location.origin+window.location.pathname+(CLOUD_PREVIEW?'?cloudpreview=1':USE_V2_BACKEND?'?backend=v2':'?backend=v1')}});
     if(error)throw error;
     cloudAuthMsg('登入連結已寄出。請在 Safari 開啟信件中的連結，登入後可設定密碼。');
     cloudStatus('登入連結已寄出，請查看電子郵件。');
@@ -3049,10 +3113,11 @@ document.getElementById('cloudLogin').addEventListener('click',async()=>{
       SHARE_TOKEN='';SHARE_ROLE='';
       await cloudApplySession(null);
     }else{
+      if(CLOUD_PREVIEW){document.getElementById('reset').hidden=true;document.getElementById('backupTrip').disabled=true;document.getElementById('copy').disabled=true;cloudPreviewLoading=true;}
       if(!window.supabase||!window.supabase.createClient)throw new Error('Supabase 程式載入失敗');
       sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
       const {data:{session}}=await sb.auth.getSession();
-      const shared=await loadShareMode(session);
+      const shared=CLOUD_PREVIEW?false:await loadShareMode(session);
       if(!shared)await cloudApplySession(session);
       if(!cloudBooted){
          cloudBooted=true;
@@ -3075,7 +3140,7 @@ document.getElementById('cloudLogin').addEventListener('click',async()=>{
     }
   }catch(e){
     console.error('Supabase boot failed',e);
-    RO=false;try{const raw=localStorage.getItem(KEY);if(raw){const local=JSON.parse(raw);if(okS(local))S=local}}catch(e){}render();cloudStatus('雲端服務暫時無法連線：目前仍可在此裝置編輯並儲存。');
+    RO=CLOUD_PREVIEW;try{const raw=localStorage.getItem(KEY);if(raw){const local=JSON.parse(raw);if(okS(local))S=local}}catch(e){}render();cloudStatus(CLOUD_PREVIEW?'唯讀雲端測試連線失敗，未修改正式資料。':'雲端服務暫時無法連線：目前仍可在此裝置編輯並儲存。');
   }
 })();
 function renderMap(){}
