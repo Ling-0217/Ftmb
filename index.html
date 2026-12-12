@@ -1129,6 +1129,9 @@ function showCloudConflict(remote){
   if(panel)panel.hidden=!recoveryConflict;
 }
 let cloudPreviewLoading=false,previewMedia=new Map(),photoCopyBusy=false;
+let lazyVersion='',lazyUser='',lazyIds=new Set(),lazyCache=new Map(),lazyPending=new Map(),lazyQueue=[],lazyRunning=0,lazyObserver=null,lazyMutation=null;
+const lazyMarker='@trip-lazy-v4:';
+const lazyPlaceholder='data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%22200%22%20height=%22150%22%3E%3Crect%20width=%22200%22%20height=%22150%22%20fill=%22%23e7ddd3%22/%3E%3C/svg%3E#trip-photo-';
 const mediaPattern=/^@trip-media-v3:([0-9a-f]{64})$/;
 function mapPackedMedia(value,convert){
   if(typeof value==='string'){const m=value.match(mediaPattern);return m?convert(m[1]):value}
@@ -1138,6 +1141,85 @@ function mapPackedMedia(value,convert){
     return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,mapPackedMedia(v,convert)]));
   }
   return value;
+}
+function clearLazyMedia(){
+  if(lazyObserver)lazyObserver.disconnect();if(lazyMutation)lazyMutation.disconnect();
+  lazyObserver=null;lazyMutation=null;lazyVersion='';lazyUser='';lazyIds.clear();lazyCache.clear();lazyPending.clear();
+  const stale=lazyQueue.splice(0);for(const task of stale)task.reject(new Error('登入或版本已變更'));
+}
+async function storagePhotoData(id){
+  const {data:blob,error}=await sb.storage.from('okinawa-private-photos').download(id);
+  if(error||!blob)throw error||new Error('照片尚未複製到私人空間');
+  const mime=blob.type.split(';')[0];if(!['image/jpeg','image/png','image/webp'].includes(mime))throw new Error('圖片格式不符');
+  const photo=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('圖片讀取失敗'));reader.readAsDataURL(blob)});
+  if(!window.crypto?.subtle)throw new Error('無法核對圖片雜湊');
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(photo));
+  const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+  if(hash!==id)throw new Error('圖片內容與原始資料不符');
+  return photo;
+}
+async function readPrivatePhoto(id,version){
+  if(!sb||!cloudSession||EMAIL_ROLE!=='owner')throw new Error('照片讀取權限不足');
+  try{return await storagePhotoData(id)}catch(e){
+    const {data,error}=await sb.rpc('trip_read_images_v4',{p_ids:[id],p_updated_at:version});
+    if(error)throw error;
+    const photo=data?.[id];
+    if(typeof photo!=='string'||!photo.startsWith('data:image/'))throw new Error('找不到完整照片');
+    return photo;
+  }
+}
+function pumpLazyQueue(){
+  while(lazyRunning<3&&lazyQueue.length){
+    const task=lazyQueue.shift();lazyRunning++;
+    (async()=>{
+      try{
+        if(task.user!==lazyUser||task.version!==lazyVersion||cloudSession?.user?.id!==task.user)throw new Error('登入或版本已變更');
+        const photo=await readPrivatePhoto(task.id,task.version);
+        if(task.user!==lazyUser||task.version!==lazyVersion||cloudSession?.user?.id!==task.user)throw new Error('登入或版本已變更');
+        lazyCache.set(task.id,photo);task.resolve(photo);
+      }catch(e){task.reject(e)}
+      finally{lazyRunning--;pumpLazyQueue()}
+    })();
+  }
+}
+function getLazyPhoto(id){
+  if(!lazyIds.has(id)||!lazyUser||cloudSession?.user?.id!==lazyUser)return Promise.reject(new Error('照片權限或版本無效'));
+  if(lazyCache.has(id))return Promise.resolve(lazyCache.get(id));
+  if(lazyPending.has(id))return lazyPending.get(id);
+  const p=new Promise((resolve,reject)=>{lazyQueue.push({id,version:lazyVersion,user:lazyUser,resolve,reject});pumpLazyQueue()});
+  lazyPending.set(id,p);p.then(()=>{if(lazyPending.get(id)===p)lazyPending.delete(id)},()=>{if(lazyPending.get(id)===p)lazyPending.delete(id)});return p;
+}
+function lazyImageSource(value){
+  if(typeof value==='string'&&value.startsWith(lazyMarker)){
+    const id=value.slice(lazyMarker.length);
+    if(lazyIds.has(id))return lazyCache.get(id)||lazyPlaceholder+id;
+  }
+  return value||'';
+}
+function scanLazyImages(){
+  if(!lazyVersion)return;
+  document.querySelectorAll('img').forEach(img=>{
+    const src=img.getAttribute('src')||'';
+    if(!src.startsWith(lazyPlaceholder))return;
+    const id=src.slice(lazyPlaceholder.length);
+    if(!lazyIds.has(id))return;
+    if(lazyObserver)lazyObserver.observe(img);else fillLazyImage(img);
+  });
+}
+function fillLazyImage(img){
+  const src=img.getAttribute('src')||'';
+  if(!src.startsWith(lazyPlaceholder))return;
+  const id=src.slice(lazyPlaceholder.length);
+  if(lazyObserver)lazyObserver.unobserve(img);
+  getLazyPhoto(id).then(photo=>{if(img.isConnected&&img.getAttribute('src')===src){img.src=photo;img.removeAttribute('title')}}).catch(()=>{if(img.isConnected&&img.getAttribute('src')===src){img.title='照片尚未載入，點選重試';img.addEventListener('click',()=>fillLazyImage(img),{once:true})}});
+}
+function startLazyPreview(manifest){
+  clearLazyMedia();
+  lazyVersion=manifest.updated_at;lazyUser=cloudSession.user.id;
+  const data=mapPackedMedia(manifest.data,id=>{lazyIds.add(id);return lazyMarker+id});
+  if(typeof IntersectionObserver!=='undefined')lazyObserver=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting)fillLazyImage(entry.target)},{rootMargin:'160px'});
+  lazyMutation=new MutationObserver(scanLazyImages);lazyMutation.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});
+  return data;
 }
 async function loadCloudTrip(onManifest,onProgress){
   try{
@@ -1152,8 +1234,16 @@ async function loadCloudTrip(onManifest,onProgress){
     async function getBatch(){
       while(cursor<batches.length){
         const batch=batches[cursor++];
-        const {data,error}=await sb.rpc('trip_read_images_v4',{p_ids:batch,p_updated_at:manifest.updated_at});
-        if(error)throw error;
+        let data;
+        if(EMAIL_ROLE==='owner'){
+          data={};for(const id of batch){
+            if(lazyVersion===manifest.updated_at&&lazyIds.has(id)&&lazyUser===cloudSession?.user?.id)data[id]=await getLazyPhoto(id);
+            else data[id]=await readPrivatePhoto(id,manifest.updated_at);
+          }
+        }else{
+          const response=await sb.rpc('trip_read_images_v4',{p_ids:batch,p_updated_at:manifest.updated_at});
+          if(response.error)throw response.error;data=response.data;
+        }
         for(const id of batch){
           const photo=data?.[id];
           if(typeof photo!=='string'||!photo.startsWith('data:image/'))throw new Error('有照片尚未完整讀取，停止使用不完整的行程');
@@ -1214,7 +1304,28 @@ async function copyPhotosToPrivateStorage(){
 }
 document.getElementById('photoCapacityRefresh').addEventListener('click',refreshPhotoCapacity);
 document.getElementById('photoStorageCopy').addEventListener('click',copyPhotosToPrivateStorage);
+async function exportCloudPreviewBackup(){
+  const button=document.getElementById('backupTrip'),status=document.getElementById('backupStatus');
+  const user=cloudSession?.user?.id,displayVersion=lazyVersion;
+  if(!user||EMAIL_ROLE!=='owner'||!displayVersion)return;
+  button.disabled=true;status.textContent='正在重新讀取雲端完整行程與照片…';
+  try{
+    const {data:row,error}=await loadCloudTrip(null,(done,total)=>{status.textContent='完整備份照片核對 '+done+' / '+total+' 張…'});
+    if(error)throw error;
+    if(cloudSession?.user?.id!==user||!row||!okS(row.data))throw new Error('登入改變或資料不完整');
+    const changed=row.updated_at!==displayVersion;
+    const payload={version:2,backupSource:'verified-cloud',cloudUpdatedAt:row.updated_at,exportedAt:new Date().toISOString(),trip:row.data};
+    const json=JSON.stringify(payload);
+    if(canon(JSON.parse(json).trip)!==canon(row.data))throw new Error('備份內容驗證失敗');
+    const url=URL.createObjectURL(new Blob([json],{type:'application/json;charset=utf-8'}));
+    const a=document.createElement('a');a.href=url;a.download='沖繩行程_雲端已核對_'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
+    status.textContent=changed?'已下載最新完整雲端備份（含照片）；畫面為較早版本，請重新整理查看。':'已重新讀取同一雲端版本，完整備份（含照片）已核對並下載。';
+  }catch(e){status.textContent='完整備份失敗：'+(e.message||'未知錯誤')+'。未下載不完整檔案，請保留先前備份。'}
+  finally{button.disabled=false}
+}
 async function exportCompleteTrip(){
+  if(CLOUD_PREVIEW&&lazyVersion)return exportCloudPreviewBackup();
   if(cloudPreviewLoading){cloudStatus('照片尚未完整讀取，請勿下載不完整備份。');return;}
   const button=document.getElementById('backupTrip');
   const status=document.getElementById('backupStatus');
@@ -2831,7 +2942,7 @@ const GROUPS={plan:['title','start','end','dest','days'],flt:['flt'],dine:['dine
 const canon=o=>JSON.stringify(o,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.keys(v).sort().reduce((a,x)=>(a[x]=v[x],a),{}):v);
 const pickG=g=>{const o={};GROUPS[g].forEach(k=>{if(S[k]!==undefined)o[k]=S[k]});return o};
 let SYNC=false,LAST={},FT2=0,IMG={};
-const imgSrc=u=>typeof u==='string'?(u.startsWith('data:')?u:(S.tripPhotos?.[u]||IMG[u]||'')):'';
+const imgSrc=u=>typeof u==='string'?lazyImageSource(u.startsWith('data:')||u.startsWith(lazyMarker)?u:(S.tripPhotos?.[u]||IMG[u]||'')):'';
 /* Only public trip/restaurant/spot pictures are pooled; private expense and flight images stay separate. */
 function shareTripPhotos(o){
   const list=(o.imgs||[]).slice();
@@ -2939,7 +3050,7 @@ async function cloudApplySession(session){
   const startRevision=cloudRevision;
   if(previousUser!==cloudSession?.user?.id)clearCloudPasswords();
   updateCloudAuthUI();
-  if(!cloudSession){cloudSavedUpdatedAt='';cloudBaseSnapshot=null;previewMedia.clear();document.getElementById('photoCapacity').hidden=true;}
+  if(!cloudSession){clearLazyMedia();cloudSavedUpdatedAt='';cloudBaseSnapshot=null;previewMedia.clear();document.getElementById('photoCapacity').hidden=true;}
   if(!cloudSession){
     RO=!LOCAL_TEST;
     if(!recoveryReady){
@@ -2968,6 +3079,20 @@ async function cloudApplySession(session){
       RO=true;cloudPreviewLoading=true;
       document.getElementById('backupTrip').disabled=true;
       document.getElementById('copy').disabled=true;
+    }
+    if(CLOUD_PREVIEW&&EMAIL_ROLE==='owner'){
+      const {data:manifest,error}=await sb.rpc('trip_read_manifest_v4');
+      if(error)throw error;
+      if(epoch!==cloudLoadEpoch)return;
+      if(!manifest||!okS(manifest.data)||!manifest.updated_at)throw new Error('雲端行程尚未準備好');
+      S=startLazyPreview(manifest);RO=true;cloudPreviewLoading=false;
+      cloudSavedUpdatedAt=manifest.updated_at;
+      cloudBaseSnapshot=null;
+      document.getElementById('backupTrip').disabled=false;
+      document.getElementById('copy').disabled=true;
+      render();scanLazyImages();
+      cloudStatus('唯讀雲端測試：文字已載入；照片滑到畫面時才下載，完整備份會另外讀取全部照片。');
+      void refreshPhotoCapacity();return;
     }
     const {data:row,error:loadError}=await loadCloudTrip(CLOUD_PREVIEW?(manifest,total)=>{
       if(epoch!==cloudLoadEpoch)return;
