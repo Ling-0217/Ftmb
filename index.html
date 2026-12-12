@@ -1014,8 +1014,8 @@ const RECOVERY_KEY=new URLSearchParams(location.search).get('localtest')==='1'?'
 const SHARE_TOKEN_STORE_KEY='trip-share-token-v2';
 let sb=null,cloudSession=null,cloudTimer=0,cloudBooted=false;
 const cloudStatus=t=>{const e=document.getElementById('cloudStatus');if(e)e.textContent=t};
-const KEY=LOCAL_TEST?'trip-planner-edit-test-20261213':'trip-planner-v1';
 const LOCAL_TEST=new URLSearchParams(location.search).get('localtest')==='1';
+const KEY=LOCAL_TEST?'trip-planner-edit-test-20261213':'trip-planner-v1';
 const uid=()=>Math.random().toString(36).slice(2,9);
 const blank=()=>({title:'',start:'',cur:0,days:[{name:'',items:[]}]});
 let S=blank(),RO=true;
@@ -2953,7 +2953,7 @@ function clearCloudPasswords(){
 }
 function updateCloudAuthUI(){
   const box=document.getElementById('cloudLoginBox'),email=document.getElementById('cloudEmail');
-  box.hidden=!!SHARE_TOKEN;
+  box.hidden=!!SHARE_TOKEN||LOCAL_TEST;
   document.getElementById('cloudPasswordLogin').hidden=!!cloudSession||LOCAL_TEST;
   document.getElementById('cloudPasswordToggle').hidden=!cloudSession||!EMAIL_ROLE||LOCAL_TEST||!!SHARE_TOKEN;
   if(!cloudSession||LOCAL_TEST||SHARE_TOKEN)document.getElementById('cloudPasswordSetup').hidden=true;
