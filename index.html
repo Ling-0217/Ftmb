@@ -986,6 +986,7 @@ main:has(#tabs .tab[data-tab="4"][aria-selected="true"]){
       <span id="cloudAuthMessage" class="sub" aria-live="polite" style="width:100%"></span>
     </div>
     <span id="cloudStatus" aria-live="polite">尚未登入：修改前請先登入，才能保存到雲端。</span>
+<section id="photoCapacity" hidden style="margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card)"><b>雲端容量</b><p class="sub" id="photoCapacityText">讀取中…</p><button type="button" class="btn" id="photoCapacityRefresh" data-keep="1">更新容量</button> <button type="button" class="btn" id="photoStorageCopy" data-keep="1" hidden>複製現有照片到私人空間</button><p class="sub" id="photoCopyStatus" aria-live="polite"></p></section>
     <section id="cloudConflictPanel" class="share-migrate" hidden>
       <b>這台裝置有尚未確認同步的行程</b>
       <p class="sub">為避免覆蓋照片與行程，已暫停自動上傳。請先下載完整備份，再選擇保留哪一版。</p>
@@ -1127,7 +1128,7 @@ function showCloudConflict(remote){
   const panel=document.getElementById('cloudConflictPanel');
   if(panel)panel.hidden=!recoveryConflict;
 }
-let cloudPreviewLoading=false;
+let cloudPreviewLoading=false,previewMedia=new Map(),photoCopyBusy=false;
 const mediaPattern=/^@trip-media-v3:([0-9a-f]{64})$/;
 function mapPackedMedia(value,convert){
   if(typeof value==='string'){const m=value.match(mediaPattern);return m?convert(m[1]):value}
@@ -1165,9 +1166,54 @@ async function loadCloudTrip(onManifest,onProgress){
     const {data:check,error:checkError}=await sb.rpc('trip_read_manifest_v4');
     if(checkError)throw checkError;
     if(check?.updated_at!==manifest.updated_at)throw new Error('讀取期間雲端版本已變動，請重新讀取');
+    if(CLOUD_PREVIEW&&onManifest)previewMedia=images;
     return {data:{data:mapPackedMedia(manifest.data,id=>images.get(id)),updated_at:manifest.updated_at},error:null};
   }catch(error){return {data:null,error}}
 }
+async function refreshPhotoCapacity(){
+  const panel=document.getElementById('photoCapacity'),line=document.getElementById('photoCapacityText'),copy=document.getElementById('photoStorageCopy');
+  if(!sb||!cloudSession||EMAIL_ROLE!=='owner'||SHARE_TOKEN){panel.hidden=true;return}
+  panel.hidden=false;
+  try{
+    const {data,error}=await sb.rpc('trip_storage_usage_v4');if(error||!data)throw error||new Error('無權限');
+    const mb=n=>(Number(n)/1e6).toFixed(1);
+    line.textContent='資料庫 '+mb(data.database_bytes)+' / 500 MB（約 '+(Number(data.database_bytes)/5e6).toFixed(1)+'%）；私人照片空間 '+mb(data.photo_storage_bytes)+' / 1000 MB（'+data.photo_storage_count+' 張）。舊資料庫保留 '+data.legacy_photo_count+' 張照片。';
+    copy.hidden=!CLOUD_PREVIEW||cloudPreviewLoading||!previewMedia.size;
+  }catch(e){line.textContent='容量讀取失敗：'+(e.message||'未知錯誤');copy.hidden=true;}
+}
+async function copyPhotosToPrivateStorage(){
+  if(!CLOUD_PREVIEW||cloudPreviewLoading||!sb||!cloudSession||EMAIL_ROLE!=='owner'||photoCopyBusy||!previewMedia.size)return;
+  if(!confirm('將目前雲端行程引用的照片複製到私人檔案空間，逐張核對，不刪除資料庫原始照片。確定執行？'))return;
+  const btn=document.getElementById('photoStorageCopy'),status=document.getElementById('photoCopyStatus');
+  const userId=cloudSession.user.id,photos=new Map(previewMedia);
+  photoCopyBusy=true;btn.disabled=true;
+  try{
+    const bucket='okinawa-private-photos';
+    const {error:bucketError}=await sb.storage.createBucket(bucket,{public:false,fileSizeLimit:5242880,allowedMimeTypes:['image/jpeg','image/png','image/webp']});
+    if(bucketError&&!/already exists|duplicate/i.test(bucketError.message||''))throw bucketError;
+    const store=sb.storage.from(bucket);
+    let done=0;
+    for(const [id,photo] of photos){
+      if(cloudSession?.user?.id!==userId||EMAIL_ROLE!=='owner')throw new Error('登入狀態改變，已停止');
+      const m=photo.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+      if(!m)throw new Error('照片格式尚未支援');
+      const raw=atob(m[2]),bytes=new Uint8Array(raw.length);
+      for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+      const blob=new Blob([bytes],{type:m[1]});
+      const {error:uploadError}=await store.upload(id,blob,{upsert:false,contentType:m[1],cacheControl:'3600'});
+      if(uploadError&&!/already exists|duplicate/i.test(uploadError.message||''))throw uploadError;
+      const {data:verified,error:readError}=await store.download(id);
+      if(readError||!verified)throw readError||new Error('未能核對照片');
+      const back=new Uint8Array(await verified.arrayBuffer());
+      if(back.length!==bytes.length||back.some((v,i)=>v!==bytes[i]))throw new Error('照片內容不一致，停止複製');
+      status.textContent='已逐張核對 '+(++done)+' / '+photos.size+' 張。原本資料庫照片不刪除。';
+    }
+    status.textContent='已完整複製並核對 '+done+' 張行程照片；原本資料庫資料完整保留。';
+  }catch(e){status.textContent='複製中止：'+(e.message||'未知錯誤')+'。原資料未刪除，可再次執行以核對已複製的照片。'}
+  finally{photoCopyBusy=false;btn.disabled=false;void refreshPhotoCapacity()}
+}
+document.getElementById('photoCapacityRefresh').addEventListener('click',refreshPhotoCapacity);
+document.getElementById('photoStorageCopy').addEventListener('click',copyPhotosToPrivateStorage);
 async function exportCompleteTrip(){
   if(cloudPreviewLoading){cloudStatus('照片尚未完整讀取，請勿下載不完整備份。');return;}
   const button=document.getElementById('backupTrip');
@@ -2893,7 +2939,7 @@ async function cloudApplySession(session){
   const startRevision=cloudRevision;
   if(previousUser!==cloudSession?.user?.id)clearCloudPasswords();
   updateCloudAuthUI();
-  if(!cloudSession){cloudSavedUpdatedAt='';cloudBaseSnapshot=null;}
+  if(!cloudSession){cloudSavedUpdatedAt='';cloudBaseSnapshot=null;previewMedia.clear();document.getElementById('photoCapacity').hidden=true;}
   if(!cloudSession){
     RO=!LOCAL_TEST;
     if(!recoveryReady){
@@ -2936,7 +2982,7 @@ async function cloudApplySession(session){
       cloudSavedUpdatedAt=row.updated_at;cloudBaseSnapshot=cloneTripData(row.data);
       document.getElementById('backupTrip').disabled=false;
       document.getElementById('copy').disabled=false;
-      render();cloudStatus('唯讀雲端測試：完整文字及照片已讀取，未修改正式資料。');
+      render();cloudStatus('唯讀雲端測試：完整文字及照片已讀取，未修改正式資料。');void refreshPhotoCapacity();
       return;
     }
     if(epoch!==cloudLoadEpoch)return;
@@ -2957,7 +3003,7 @@ async function cloudApplySession(session){
       RO=true;showCloudConflict({});
       render();cloudStatus('雲端尚無行程。已保留本機資料，請先備份再手動選擇上傳。');
     }
-    await renderShareManager();
+    await renderShareManager();void refreshPhotoCapacity();
   }catch(e){
     if(epoch!==cloudLoadEpoch)return;
     console.error('Supabase init failed',e);
