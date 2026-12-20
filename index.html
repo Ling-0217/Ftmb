@@ -307,6 +307,33 @@ input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:var(--acc)}
   .flight-edit-wide{grid-column:auto}
 }
 .tax-summary{border:2px solid var(--dc);border-radius:12px;background:var(--card);padding:14px;margin-bottom:14px}.tax-total{display:flex;justify-content:space-between;gap:10px;padding:5px 0}.tax-form{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:14px;margin-bottom:14px}.tax-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.tax-grid label{display:grid;grid-template-rows:auto auto;align-content:start;gap:4px;min-width:0;font-size:13px;line-height:1.5;color:var(--sub)}.tax-label-text{display:block;min-width:0}.tax-label-note{font-size:10px;white-space:nowrap;margin-left:2px}.tax-grid label.tax-date input{width:84%}.tax-grid input,.tax-grid select{width:100%;min-width:0;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--ft);color:var(--ink)}.tax-record{border-top:1px solid var(--line);padding:12px 0}.tax-record-head{display:flex;justify-content:space-between;gap:8px}.tax-record small{display:block;color:var(--sub)}.tax-actions{display:flex;gap:6px;justify-content:flex-end;margin-top:8px}@media(max-width:420px){.tax-grid{gap:8px}}\n
+
+.tax-form [hidden]{display:none!important}
+.tax-dashboard small,.tax-received small{display:block;color:var(--sub);font-size:12px}
+.tax-received{display:flex;flex-direction:column;gap:3px;background:#edf2ea;border-radius:10px;padding:12px;margin-top:8px;color:#3d5747}
+.tax-received b{font-size:19px}
+.tax-guide{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0 0 14px;font-size:14px}
+.tax-guide summary,.tax-advanced summary{cursor:pointer;font-weight:700}
+.tax-guide ol{padding-left:22px;margin:8px 0}
+.tax-guide li{margin:6px 0}
+.tax-guide a{color:#42665c}
+.tax-step{padding:13px 0;border-top:1px solid var(--line)}
+.tax-step h3{margin:0 0 4px;font-size:16px;color:var(--ink)}
+.tax-step .sub{margin:0 0 10px;line-height:1.55}
+.tax-grid .tax-wide{grid-column:1/-1}
+.tax-grid input,.tax-grid select{font-size:16px;min-height:44px}
+.tax-hint{font-size:12px;color:var(--sub);margin:9px 0 0}
+.tax-estimate{display:flex;gap:10px;justify-content:space-between;align-items:center;background:var(--ft);border-radius:9px;padding:10px 12px;margin:12px 0;font-size:13px}
+.tax-estimate b{white-space:nowrap;font-size:18px}
+.tax-advanced{border:1px solid var(--line);border-radius:9px;padding:10px 12px;font-size:13px}
+.tax-advanced[open] summary{margin-bottom:8px}
+.tax-record{background:var(--card);border:1px solid var(--line);border-radius:12px;margin:8px 0;padding:12px 14px}
+.tax-record-head b:last-child{white-space:nowrap}
+.tax-state{display:inline-block;border-radius:6px;padding:2px 7px;font-size:12px;background:#eee9df;color:#6c604a;margin:6px 0}
+.tax-state-processing{background:#e5ebf3;color:#425873}
+.tax-state-received{background:#e2efe5;color:#3d6347}
+.tax-state-denied{background:#f3e2df;color:#884e47}
+@media(max-width:380px){.tax-grid{grid-template-columns:minmax(0,1fr)}.tax-grid .tax-wide{grid-column:auto}}
 /* Backup attractions: refined visual system */
 .backup-editor,.backup-list-section{
   border:1px solid #e5e4dc!important;
@@ -1065,7 +1092,7 @@ function editorActive(){
       (WISH_DRAFT&&[WISH_DRAFT.t,WISH_DRAFT.price,WISH_DRAFT.note,(WISH_DRAFT.imgs||[]).length].some(Boolean))||
       (BACKUP_DRAFT&&[BACKUP_DRAFT.name,BACKUP_DRAFT.addr,BACKUP_DRAFT.note,BACKUP_DRAFT.open,BACKUP_DRAFT.close,BACKUP_DRAFT.ticketPrice,BACKUP_DRAFT.ticketNote,BACKUP_DRAFT.ticketUrl,(BACKUP_DRAFT.imgs||[]).length].some(Boolean))||
       (EXP_DRAFT&&[EXP_DRAFT.t,EXP_DRAFT.amt,(EXP_DRAFT.imgs||[]).length].some(Boolean))||
-      (TAX_DRAFT&&['shop','date','amount','tax','platform','feeRate','refundFee','cardFee','cashFee','actualReceived','rate'].some(k=>TAX_DRAFT[k]!==''&&TAX_DRAFT[k]!=null))||
+      (TAX_DRAFT&&['shop','date','amount','tax','platform','expectedRefund','feeRate','platformFee','refundFee','cardFee','cashFee','actualReceived','rate','receiptRef'].some(k=>TAX_DRAFT[k]!==''&&TAX_DRAFT[k]!=null))||
       (NOTICE_DRAFT&&(NOTICE_DRAFT.row||NOTICE_DRAFT.pending||NOTICE_DRAFT.imgs.length||['title','content','links','videos','note'].some(k=>NOTICE_DRAFT[k].trim()))));
 }
 
@@ -2050,10 +2077,10 @@ let V='plan';let CANVOTE=true;
 const DAYC=['#C9A9A6','#A8B5A2','#9DB1BF','#B7A3B5','#D1BFA3','#C9A58C','#8FA9A5'];
 const SECC={dine:'#C9A58C',flt:'#9DB1BF',pack:'#A8B5A2',wish:'#C9A9A6',exp:'#D1BFA3',tax:'#A8B5A2',notice:'#B7A3B5',fx:'#B7A3B5',share:'#C9A9A6'};
 const setDC=c=>document.documentElement.style.setProperty('--dc',c);
-const SEC={plan:'行程',backup:'備選景點',dine:'餐廳',wish:'願望',exp:'旅費',tax:'購物退稅',flt:'機票',pack:'行李',notice:'注意事項',fx:'匯率'};
+const SEC={plan:'行程',backup:'備選景點',dine:'餐廳',wish:'願望',exp:'旅費',flt:'機票',pack:'行李',notice:'注意事項',fx:'匯率',tax:'購物退稅'};
 const PRIVATE_VOTER_SECTIONS=new Set(['exp','tax','flt']);
 function voterRestricted(){return SHARE_ROLE==='voter'}
-function renderNav(){if(voterRestricted()&&PRIVATE_VOTER_SECTIONS.has(V))V='plan';$('nav').innerHTML=Object.entries(SEC).filter(([k])=>!voterRestricted()||!PRIVATE_VOTER_SECTIONS.has(k)).map(([k,v])=>`<button class="tab" role="tab" aria-selected="${k===V}" data-v="${k}">${v}</button>`).join('')+`<button class="tab" type="button" role="tab" id="shareJump" aria-selected="${V==='share'}" data-v="share" ${canManageShares()&&!LOCAL_TEST?'':'hidden'}>🔗 分享管理</button>`}
+function renderNav(){if(voterRestricted()&&PRIVATE_VOTER_SECTIONS.has(V))V='plan';$('nav').innerHTML=Object.entries(SEC).filter(([k])=>k!=='tax'&&(!voterRestricted()||!PRIVATE_VOTER_SECTIONS.has(k))).map(([k,v])=>`<button class="tab" role="tab" aria-selected="${k===V}" data-v="${k}">${v}</button>`).join('')+`<button class="tab" type="button" role="tab" id="shareJump" aria-selected="${V==='share'}" data-v="share" ${canManageShares()&&!LOCAL_TEST?'':'hidden'}>🔗 分享管理</button>`+(!voterRestricted()?`<button class="tab" role="tab" aria-selected="${V==='tax'}" data-v="tax">購物退稅</button>`:'')}
 function norm(){S.rates??={};if(!(parseFloat(S.rates.JPY)>0)&&parseFloat(S.rate)>0)S.rates.JPY=parseFloat(S.rate);S.rate='';[S.wish,S.dine,S.exp,S.flt].forEach(L=>(L||[]).forEach(o=>{if(o.img&&!o.imgs){o.imgs=[o.img];delete o.img}}));S.packCats??=['日用品','票券','衣物','電子用品','藥品'];S.notices??=[];S.dine??=[];if(!RO)(S.wish||[]).forEach(o=>{o.id??=uid()});S.flt??=[];S.pack??=[];S.wish??=[];S.exp??=[];S.taxFree??=[];S.backupSpots??=[];S.people??=['我'];S.fc??='JPY';S.hc??='TWD';S.rate??=''}
 const R=()=>parseFloat((S.rates||{})[S.fc])||0;
 const f2=n=>(Math.round(n*100)/100).toLocaleString();
@@ -2294,19 +2321,41 @@ function renderOther(){
 }
 
 
-let TAX_DRAFT={shop:'',date:'',amount:'',tax:'',platform:'',feeRate:'',feeBase:'tax',refundFee:'',cardFee:'',cashFee:'',actualReceived:'',method:'信用卡',rate:''},TAX_EDIT=-1;
+
+const TAX_STATUS={waiting:'待海關確認',processing:'已通過・待退款',received:'已退款',denied:'不退稅'};
+const taxPresent=v=>v!==''&&v!==null&&v!==undefined&&Number.isFinite(+v)&&+v>=0;
+const taxNum=v=>taxPresent(v)?+v:null;
+const taxStatus=o=>Object.hasOwn(TAX_STATUS,o.status)?o.status:(taxPresent(o.actualReceived)?'received':'waiting');
+const taxCurrency=o=>o.actualCurrency==='TWD'?'TWD':'JPY';
+const taxMoney=(n,c='JPY')=>n===null?'未填':(c==='TWD'?'NT$ ':'¥ ')+f2(n);
+function taxBlank(){return {shop:'',date:'',amount:'',tax:'',taxMode:'receipt',platform:'',expectedRefund:'',feeRate:'',feeBase:'tax',platformFee:'',feeMode:'amount',refundFee:'',cardFee:'',cashFee:'',actualReceived:'',actualCurrency:'JPY',status:'waiting',method:'',rate:'',receiptRef:''}}
+let TAX_DRAFT=taxBlank(),TAX_EDIT=-1;
 function taxPaymentFee(o){return o.method==='現金'?(+o.cashFee||0):(o.method==='信用卡'?(+o.cardFee||0):0)}
-function taxEstimate(o){return Math.max(0,(+o.tax||0)-(+o.platformFee||0)-taxPaymentFee(o)-(+o.refundFee||0))}
-function taxActual(o){return o.actualReceived!==''&&o.actualReceived!==null&&o.actualReceived!==undefined?Math.max(0,+o.actualReceived||0):taxEstimate(o)}
-function taxCalcDraft(){const o=TAX_DRAFT||{},base=o.feeBase==='gross'?(+o.amount||0):(+o.tax||0),fee=base*(+o.feeRate||0)/100,paymentFee=taxPaymentFee(o);return {fee,paymentFee,actual:Math.max(0,(+o.tax||0)-fee-paymentFee-(+o.refundFee||0))}}
+function taxTax(o){if(o.taxMode==='10'||o.taxMode==='8'){const n=taxNum(o.amount),r=+o.taxMode;return n===null?null:Math.floor(n*r/(100+r))}return taxNum(o.tax)}
+function taxPlatformFee(o,tax){if(o.feeMode==='rate'){const base=o.feeBase==='gross'?taxNum(o.amount):tax;return base===null?null:base*(+o.feeRate||0)/100}return +o.platformFee||0}
+function taxEstimate(o){const direct=taxNum(o.expectedRefund);if(direct!==null)return direct;const tax=taxTax(o),fee=taxPlatformFee(o,tax);return tax===null||fee===null?null:Math.max(0,tax-fee-taxPaymentFee(o)-(+o.refundFee||0))}
+function taxActual(o){return taxStatus(o)==='received'?taxNum(o.actualReceived):null}
+function taxEstimateLabel(o){return taxPresent(o.expectedRefund)?'店家／平台告知預估退款':((+o.platformFee||+o.feeRate||+o.refundFee||taxPaymentFee(o))?'依已填費用試算':'消費稅上限（未扣可能的費用）')}
+function taxCalcDraft(){const o=TAX_DRAFT,tax=taxTax(o),amount=taxNum(o.amount);return {tax,fee:taxPlatformFee(o,tax),estimate:taxEstimate(o),net:amount!==null&&tax!==null?amount-tax:null}}
+function taxDraftFrom(o){return Object.assign(taxBlank(),o,{status:taxStatus(o),actualCurrency:taxCurrency(o),taxMode:o.taxMode||'receipt',feeMode:o.feeMode||'amount'})}
+function taxRecordText(o){const status=taxStatus(o),actual=taxActual(o),estimate=taxEstimate(o);return TAX_STATUS[status]+'／'+(status==='denied'?'不退款':actual!==null?'實際收到 '+taxMoney(actual,taxCurrency(o)):status==='received'?'實收未填':estimate!==null?taxEstimateLabel(o)+' '+taxMoney(estimate):'退款金額未確認')}
 function taxFreeHtml(){
- const L=S.taxFree||[],sum=L.reduce((a,o)=>{a.amount+=(+o.amount||0);a.tax+=(+o.tax||0);a.fee+=(+o.platformFee||0)+(+o.refundFee||0)+taxPaymentFee(o);a.actual+=taxActual(o);a.twd+=taxActual(o)*(+o.rate||0);return a},{amount:0,tax:0,fee:0,actual:0,twd:0}),o=TAX_DRAFT||{},c=taxCalcDraft();
- const f=(k,l,t='text',p='')=>'<label'+(k==='date'?' class="tax-date"':'')+'><span class="tax-label-text">'+l+'</span><input data-tf="'+k+'" type="'+t+'" value="'+esc(o[k]??'')+'" placeholder="'+p+'"></label>';
- const sel=(k,l,opts)=>'<label><span class="tax-label-text">'+l+'</span><select data-tf="'+k+'">'+opts.map(([v,label])=>'<option value="'+v+'"'+(o[k]===v?' selected':'')+'>'+label+'</option>').join('')+'</select></label>';
- return '<div class="tax-summary"><div class="tax-total"><span>累計購物金額</span><b>'+f2(sum.amount)+' JPY</b></div><div class="tax-total"><span>理論退稅</span><b>'+f2(sum.tax)+' JPY</b></div><div class="tax-total"><span>平台及退款費用</span><b>−'+f2(sum.fee)+' JPY</b></div><div class="tax-total"><b>實際拿回</b><b>'+f2(sum.actual)+' JPY</b></div><div class="tax-total"><span>實際退款換算台幣（依各筆匯率）</span><b>NT$ '+f2(sum.twd)+'</b></div></div>'+
- '<section class="tax-form"><div class="expense-section-title">'+(TAX_EDIT>=0?'編輯購物退稅':'新增購物退稅')+'</div><div class="tax-grid">'+f('shop','店家名稱','text','例如：藥妝店 A')+f('date','購買日期','date')+f('amount','含稅購物金額','number','日圓')+f('tax','應退消費稅','number','輸入店家顯示的退稅額')+f('platform','退稅平台','text','例如：Global Blue')+f('feeRate','平台手續費率（%）','number','例如 9')+sel('feeBase','手續費計算基準',[['tax','按應退稅額'],['gross','按購物金額']])+f('refundFee','退款處理費','number','日圓')+f('cardFee','信用卡退款手續費','number','日圓')+f('cashFee','現金退款手續費','number','日圓')+sel('method','退款方式',[['信用卡','信用卡'],['現金','現金'],['其他','其他']])+f('actualReceived','實際收到金額（選填）','number','收到後填寫日圓金額')+f('rate','匯率（1 JPY = TWD）','number','例如 0.21')+'</div><p class="sub">手續費率可選擇按應退稅額或購物金額計算；退款處理費另外輸入。匯率會記錄在每筆交易，不會跟著之後修改的匯率變動。</p><div class="tax-total"><span>平台手續費試算</span><b id="tax-fee-preview">'+f2(c.fee)+' JPY</b></div><div class="tax-total"><b>預估實際退款</b><b id="tax-actual-preview">'+f2(c.actual)+' JPY</b></div><div class="bar"><button class="btn main" data-tax-save>'+(TAX_EDIT>=0?'儲存修改':'新增紀錄')+'</button>'+(TAX_EDIT>=0?'<button class="btn" data-tax-cancel>取消</button>':'')+'</div></section><section><div class="expense-section-title">購物退稅明細（'+L.length+' 筆）</div>'+(L.map((x,i)=>'<div class="tax-record"><div class="tax-record-head"><b>'+esc(x.shop||'未命名店家')+'</b><b>'+f2(taxActual(x))+' JPY</b></div><small>'+esc(x.date||'未填日期')+' · '+esc(x.platform||'未指定平台')+' · '+esc(x.method||'退款方式未填')+'</small><small>購物 '+f2(+x.amount||0)+'／應退 '+f2(+x.tax||0)+'／平台費 '+f2(+x.platformFee||0)+'／信用卡費 '+f2(+x.cardFee||0)+'／現金費 '+f2(+x.cashFee||0)+'／其他處理費 '+f2(+x.refundFee||0)+'</small><small>實際退款：'+(x.actualReceived!==''&&x.actualReceived!==undefined?f2(+x.actualReceived)+' JPY（實際入帳）':f2(taxEstimate(x))+' JPY（預估）')+'</small><small>實際退款換算：NT$ '+f2(taxActual(x)*(+x.rate||0))+'（匯率 '+esc(x.rate||'未填')+'）</small><div class="tax-actions"><button class="btn" data-tax-edit="'+i+'">編輯</button><button class="btn del" data-tax-del="'+i+'">刪除</button></div></div>').join('')||'<div class="empty">尚未新增購物退稅紀錄。</div>')+'</section>'
+ const L=S.taxFree||[],o=TAX_DRAFT,c=taxCalcDraft();
+ const sum=L.reduce((a,x)=>{a.amount+=+x.amount||0;const status=taxStatus(x),actual=taxActual(x),estimate=taxEstimate(x);if(status==='received'){if(actual!==null)a[taxCurrency(x)]+=actual;else a.missing++}else if(status!=='denied'){a.pending++;if(estimate===null)a.unknown++;else a.estimate+=estimate}return a},{amount:0,JPY:0,TWD:0,pending:0,estimate:0,unknown:0,missing:0});
+ const f=(k,l,t='text',p='',extra='')=>'<label '+extra+'><span class="tax-label-text">'+l+'</span><input data-tf="'+k+'" type="'+t+'" '+(t==='number'?'min="0" step="any" inputmode="decimal" ':'')+'value="'+esc(o[k]??'')+'" placeholder="'+esc(p)+'"'+(k==='platform'?' list="tax-platforms"':'')+'></label>';
+ const sel=(k,l,opts,extra='')=>'<label '+extra+'><span class="tax-label-text">'+l+'</span><select data-tf="'+k+'">'+opts.map(([v,label])=>'<option value="'+esc(v)+'"'+(o[k]===v?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>';
+ const options=Object.entries(TAX_STATUS);
+ const methods=['','信用卡','現金','電子錢包','其他'];if(o.method&&!methods.includes(o.method))methods.push(o.method);
+ const advanced=+o.platformFee||+o.feeRate||+o.refundFee||+o.cardFee||+o.cashFee||+o.rate||o.receiptRef;
+ const guideline='<details class="tax-guide"><summary>日本新制退稅流程｜那霸機場</summary><ol><li>在免稅店出示護照，以含稅價付款。原則上同店同日未稅合計達 ¥5,000，並登記店家指定的退款方式。</li><li>購買後 90 天內出境。那霸機場先辦海關確認，再託運行李及安檢；可使用指定區域的 Visit Japan Web 或自助機。商品須能出示，紅燈須接受檢查。</li><li>確認通過後，依店家／平台安排退款；手續費、匯率和入帳時間可能不同，不是每家都能領現。</li></ol><a href="https://www.customs.go.jp/kaigairyoko/taxrefund.htm" target="_blank" rel="noopener">日本海關官方說明</a> · <a href="https://www.mlit.go.jp/kankocho/tax-free/content/001991775.pdf" target="_blank" rel="noopener">繁中流程圖</a></details>';
+ const summary='<div class="tax-summary tax-dashboard"><div class="tax-total"><span>購物含稅總額</span><b>'+taxMoney(sum.amount)+'</b></div><div class="tax-total"><span>待退款試算／上限（'+sum.pending+' 筆）</span><b>'+taxMoney(sum.estimate)+'</b></div>'+(sum.unknown?'<small>另有 '+sum.unknown+' 筆待確認金額，未計入。</small>':'')+'<div class="tax-received"><span>已確認實際收到</span><b>'+taxMoney(sum.JPY)+'　／　'+taxMoney(sum.TWD,'TWD')+'</b><small>按原始入帳幣別分列，不把預估算進實收。</small>'+(sum.missing?'<small>另有 '+sum.missing+' 筆實收金額未填。</small>':'')+'</div></div>';
+ const form=RO?'':'<section class="tax-form"><div class="expense-section-title">'+(TAX_EDIT>=0?'編輯退稅紀錄':'新增退稅紀錄')+'</div><div class="tax-step"><h3>購物當下</h3><p class="sub">先照收據填。消費稅不確定可以稍後補。</p><div class="tax-grid">'+f('shop','店家 / 分店','text','例如：唐吉訶德 國際通店','class="tax-wide"')+f('date','購買日期','date')+f('amount','含稅付款金額（¥）','number','例如 11000')+sel('taxMode','消費稅怎麼填',[['receipt','照收據填（含混合稅率）'],['10','依 10% 試算'],['8','依 8% 試算']])+f('tax','收據消費稅（¥）','number','可留空','id="tax-receipt-field"'+(o.taxMode==='receipt'?'':' hidden'))+'</div><p id="tax-eligibility" class="tax-hint">'+esc(taxEligibility(c))+'</p></div><div class="tax-step"><h3>退款資訊</h3><p class="sub">若店家或平台有顯示可退款金額，直接抄下來就好，不必再拆費用。</p><div class="tax-grid">'+f('platform','退稅公司 / 店家（選填）','text','例如 J-TaxRefund','class="tax-wide"')+'<datalist id="tax-platforms"><option value="店家自行退款"><option value="J-TaxRefund"><option value="Global Tax Free"><option value="Global Blue"><option value="PIE VAT"><option value="JPrefund"></datalist>'+sel('method','退款方式',methods.map(m=>[m,m||'尚未決定']))+f('expectedRefund','平台顯示預計退還（¥）','number','不知道就留空')+'</div><div class="tax-estimate"><span id="tax-estimate-label">'+esc(taxEstimateLabel(o))+'</span><b id="tax-actual-preview">'+taxMoney(c.estimate)+'</b></div><details class="tax-advanced"'+(advanced?' open':'')+'><summary>手續費、匯率與收據編號（選填）</summary><p class="sub">已填平台預估退款時，不會重複扣費。費用明細僅在需要試算時使用。</p><div class="tax-grid">'+sel('feeMode','平台費填寫方式',[['amount','實際金額'],['rate','百分比']])+f('platformFee','平台手續費（¥）','number','','id="tax-fee-amount"'+(o.feeMode==='rate'?' hidden':''))+f('feeRate','平台費率（%）','number','','id="tax-fee-rate"'+(o.feeMode==='rate'?'':' hidden'))+sel('feeBase','費率基準',[['tax','消費稅'],['gross','含稅購物金額']],'id="tax-fee-base"'+(o.feeMode==='rate'?'':' hidden'))+f('refundFee','其他退款費（¥）','number')+f('cardFee','信用卡退款費（¥）','number')+f('cashFee','現金退款費（¥）','number')+f('rate','換算匯率（1 JPY = TWD，備查）','number','例如 0.21')+f('receiptRef','收據／退稅單號','text','','class="tax-wide"')+'</div></details></div><div class="tax-step"><h3>出境與入帳後</h3><div class="tax-grid">'+sel('status','退款進度',options,'class="tax-wide"')+f('actualReceived','實際收到金額','number','依入帳／領現金額','id="tax-received-amount"'+(o.status==='received'?'':' hidden'))+sel('actualCurrency','實收幣別',[['JPY','日圓 JPY'],['TWD','台幣 TWD']],'id="tax-received-currency"'+(o.status==='received'?'':' hidden'))+'</div></div><div class="bar"><button class="btn main" data-tax-save>'+(TAX_EDIT>=0?'儲存修改':'新增紀錄')+'</button><button class="btn" data-tax-cancel>'+(TAX_EDIT>=0?'取消':'清空')+'</button></div></section>';
+ const records=L.map((x,i)=>{const status=taxStatus(x),actual=taxActual(x),estimate=taxEstimate(x),title=status==='received'?(actual===null?'實收未填':taxMoney(actual,taxCurrency(x))):status==='denied'?'不退款':taxMoney(estimate);
+ return '<article class="tax-record"><div class="tax-record-head"><b>'+esc(x.shop||'未命名店家')+'</b><b>'+esc(title)+'</b></div><span class="tax-state tax-state-'+status+'">'+TAX_STATUS[status]+'</span><small>'+esc([x.date,x.platform,x.method].filter(Boolean).join(' · ')||'退款資訊未填')+'</small><small>含稅付款 '+taxMoney(taxNum(x.amount))+' · 消費稅 '+taxMoney(taxTax(x))+(x.taxMode==='10'||x.taxMode==='8'?'（試算）':'')+'</small><small>'+esc(taxRecordText(x))+'</small>'+((+x.rate>0&&actual!==null&&taxCurrency(x)==='JPY')?'<small>依記錄匯率換算約 '+taxMoney(actual*+x.rate,'TWD')+'</small>':'')+(x.receiptRef?'<small>單號：'+esc(x.receiptRef)+'</small>':'')+(RO?'':'<div class="tax-actions"><button class="btn" data-tax-edit="'+i+'">'+(status==='received'||status==='denied'?'編輯':'更新進度／編輯')+'</button><button class="btn del" data-tax-del="'+i+'">刪除</button></div>')+'</article>'}).join('');
+ return summary+guideline+form+'<section><div class="expense-section-title">退稅紀錄（'+L.length+' 筆）</div>'+(records||'<div class="empty">尚未新增購物退稅紀錄。</div>')+'</section>';
 }
-function updateTaxPreview(){const c=taxCalcDraft(),a=document.getElementById('tax-fee-preview'),b=document.getElementById('tax-actual-preview');if(a)a.textContent=f2(c.fee)+' JPY';if(b)b.textContent=f2(c.actual)+' JPY'}
+function taxEligibility(c){if(c.net===null)return '免稅門檻：同店同日未稅合計 ¥5,000；商品與資格由店家確認。';if(c.net<5000)return '本筆未稅約 '+taxMoney(c.net)+'，未達 ¥5,000；若同店同日另有購買，以店家合計判定。';return '本筆未稅約 '+taxMoney(c.net)+'，已達金額門檻；仍須符合免稅資格及海關確認。'}
+function updateTaxPreview(){const o=TAX_DRAFT,c=taxCalcDraft(),set=(id,text)=>{const e=document.getElementById(id);if(e)e.textContent=text},show=(id,visible)=>{const e=document.getElementById(id);if(e)e.hidden=!visible};set('tax-eligibility',taxEligibility(c));set('tax-estimate-label',taxEstimateLabel(o));set('tax-actual-preview',taxMoney(c.estimate));show('tax-receipt-field',o.taxMode==='receipt');show('tax-fee-amount',o.feeMode!=='rate');show('tax-fee-rate',o.feeMode==='rate');show('tax-fee-base',o.feeMode==='rate');show('tax-received-amount',o.status==='received');show('tax-received-currency',o.status==='received')}
 function expenseRate(cur){return cur===S.hc?1:(cur===S.fc?R():(parseFloat((S.rates||{})[cur])||0))}
 function expenseTotals(){const totals={},paid={},owed={};S.people.forEach((p,i)=>{paid[i]={};owed[i]={}});S.exp.forEach(o=>{const a=+o.amt||0;if(!a)return;const cur=o.cur||S.fc||'JPY',who=Math.min(S.people.length-1,Math.max(0,+o.who||0)),sp=(o.split||[]).filter(j=>j<S.people.length);totals[cur]=(totals[cur]||0)+a;paid[who][cur]=(paid[who][cur]||0)+a;if(sp.length)sp.forEach(j=>owed[j][cur]=(owed[j][cur]||0)+a/sp.length)});return {totals,paid,owed}}
 function currencyLines(obj){return Object.entries(obj).filter(([c,n])=>n).map(([c,n])=>`<span class="expense-currency-line"><b>${esc(c)} ${f2(n)}</b></span>`).join('')||'<span class="expense-zero">0</span>'}
@@ -3010,8 +3059,21 @@ oth.onclick=e=>{
     }
     return;
   }
-  const taxSave=e.target.closest('[data-tax-save]');if(taxSave){const o=TAX_DRAFT||{};if(!(o.shop||'').trim()){flash('請輸入店家名稱');return}const c=taxCalcDraft(),item={shop:o.shop.trim(),date:o.date||'',amount:+o.amount||0,tax:+o.tax||0,platform:o.platform||'',feeRate:+o.feeRate||0,feeBase:o.feeBase||'tax',platformFee:c.fee,refundFee:+o.refundFee||0,cardFee:+o.cardFee||0,cashFee:+o.cashFee||0,actualReceived:o.actualReceived===''?'':(+o.actualReceived||0),method:o.method||'信用卡',rate:+o.rate||0};if(TAX_EDIT>=0)S.taxFree[TAX_EDIT]=item;else S.taxFree.push(item);TAX_EDIT=-1;TAX_DRAFT={shop:'',date:'',amount:'',tax:'',platform:'',feeRate:'',feeBase:'tax',refundFee:'',cardFee:'',cashFee:'',actualReceived:'',method:'信用卡',rate:''};save();render();flash('購物退稅紀錄已儲存');return}
-  const te=e.target.closest('[data-tax-edit]');if(te){TAX_EDIT=+te.dataset.taxEdit;TAX_DRAFT=Object.assign({feeBase:'tax',method:'信用卡'},S.taxFree[TAX_EDIT]);render();return}const td=e.target.closest('[data-tax-del]');if(td){S.taxFree.splice(+td.dataset.taxDel,1);save();render();return}if(e.target.closest('[data-tax-cancel]')){TAX_EDIT=-1;TAX_DRAFT={shop:'',date:'',amount:'',tax:'',platform:'',feeRate:'',feeBase:'tax',refundFee:'',cardFee:'',cashFee:'',actualReceived:'',method:'信用卡',rate:''};render();return}
+  const taxSave=e.target.closest('[data-tax-save]');if(taxSave){
+    if(RO||voterRestricted())return;const o=TAX_DRAFT,c=taxCalcDraft(),focus=k=>oth.querySelector('[data-tf="'+k+'"]')?.focus();
+    if(!(o.shop||'').trim()){flash('請輸入店家名稱');focus('shop');return}
+    if(!taxPresent(o.amount)||+o.amount<=0){flash('請輸入正確的含稅付款金額');focus('amount');return}
+    for(const k of ['tax','expectedRefund','platformFee','feeRate','refundFee','cardFee','cashFee','rate','actualReceived']){if(o[k]!==''&&o[k]!=null&&!taxPresent(o[k])){flash('金額或費率不可為負數');focus(k);return}}
+    if(c.tax!==null&&c.tax>+o.amount){flash('消費稅不能高於付款金額');focus('tax');return}
+    if(o.status==='received'&&!taxPresent(o.actualReceived)){flash('請填寫實際收到的金額及幣別');focus('actualReceived');return}
+    if(taxPresent(o.expectedRefund)&&+o.expectedRefund>+o.amount){flash('預計退款不能高於購物金額');focus('expectedRefund');return}
+    const val=k=>taxPresent(o[k])?+o[k]:'';
+    const item={...o,shop:o.shop.trim(),date:o.date||'',amount:+o.amount,tax:c.tax===null?'':c.tax,platform:(o.platform||'').trim(),expectedRefund:val('expectedRefund'),feeRate:val('feeRate'),platformFee:c.fee===null?'':c.fee,refundFee:val('refundFee'),cardFee:val('cardFee'),cashFee:val('cashFee'),actualReceived:o.status==='received'?val('actualReceived'):'',rate:val('rate'),receiptRef:(o.receiptRef||'').trim()};
+    if(TAX_EDIT>=0)S.taxFree[TAX_EDIT]=Object.assign({},S.taxFree[TAX_EDIT],item);else S.taxFree.push(item);TAX_EDIT=-1;TAX_DRAFT=taxBlank();save();render();flash('退稅紀錄已儲存');return
+  }
+  const te=e.target.closest('[data-tax-edit]');if(te){if(RO||voterRestricted())return;TAX_EDIT=+te.dataset.taxEdit;TAX_DRAFT=taxDraftFrom(S.taxFree[TAX_EDIT]);render();oth.querySelector('.tax-form')?.scrollIntoView({behavior:'smooth',block:'start'});return}
+  const td=e.target.closest('[data-tax-del]');if(td){if(RO||voterRestricted())return;if(!confirm('確定刪除這筆購物退稅紀錄？'))return;const i=+td.dataset.taxDel;S.taxFree.splice(i,1);if(TAX_EDIT===i){TAX_EDIT=-1;TAX_DRAFT=taxBlank()}else if(TAX_EDIT>i)TAX_EDIT--;save();render();return}
+  if(e.target.closest('[data-tax-cancel]')){TAX_EDIT=-1;TAX_DRAFT=taxBlank();render();return}
   const expSave=e.target.closest('[data-exp-save]');
   if(expSave){const o=EXP_DRAFT||{};if(!(o.t||'').trim()){flash('請先輸入支出項目');oth.querySelector('[data-edraft][data-f="t"]')?.focus();return}if(o.amt===''||!Number.isFinite(+o.amt)||+o.amt<0){flash('請輸入正確金額');oth.querySelector('[data-edraft][data-f="amt"]')?.focus();return}const item={t:(o.t||'').trim(),amt:o.amt,cur:o.cur||S.fc,who:Math.min(S.people.length-1,Math.max(0,+o.who||0)),split:(o.split||[]).filter(j=>j<S.people.length),imgs:o.imgs||[]};if(EXP_EDIT>=0)S.exp[EXP_EDIT]=Object.assign({},S.exp[EXP_EDIT],item);else S.exp.push(item);EXP_EDIT=-1;EXP_DRAFT=null;save();render();flash('支出已儲存');return}
   const expEdit=e.target.closest('[data-exp-edit]');if(expEdit){EXP_EDIT=+expEdit.dataset.expEdit;EXP_DRAFT=JSON.parse(JSON.stringify(S.exp[EXP_EDIT]||{}));EXP_DRAFT.split=EXP_DRAFT.split||S.people.map((_,j)=>j);EXP_DRAFT.imgs=EXP_DRAFT.imgs||[];render();oth.querySelector('.expense-editor')?.scrollIntoView({behavior:'smooth',block:'start'});return}
@@ -3534,7 +3596,7 @@ function allText(){
   L.push('');L.push('【願望清單】');
   (S.wish||[]).forEach(o=>L.push((o.done?'[x] ':'[ ] ')+(o.t||'')+(o.price?'　'+o.price+' '+(o.cur||S.fc):'')+(o.cat?'　'+o.cat:'')+(o.note?'　'+o.note:'')));
   L.push('');L.push('【購物退稅】');
-  (S.taxFree||[]).forEach(o=>L.push('・'+(o.shop||'未命名店家')+' 購物 '+(o.amount||0)+' JPY／應退 '+(o.tax||0)+'／平台費 '+(o.platformFee||0)+'／退款處理費 '+(o.refundFee||0)+'／實拿 '+taxActual(o)+' JPY'));
+  (S.taxFree||[]).forEach(o=>L.push('・'+(o.shop||'未命名店家')+' 購物 '+taxMoney(taxNum(o.amount))+'／消費稅 '+taxMoney(taxTax(o))+'／'+taxRecordText(o)));
   L.push('');L.push('【注意事項】');
   (S.notices||[]).forEach(o=>{L.push('・'+(o.title||'未命名')+'（'+(o.cat||'其他')+'）');if(o.content)L.push(o.content);if(o.links)L.push('網址：'+o.links);if(o.videos)L.push('影片：'+o.videos);if(o.note)L.push('補充：'+o.note)});
   L.push('');L.push('【旅費】');
