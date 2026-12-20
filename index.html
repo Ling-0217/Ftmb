@@ -2077,10 +2077,10 @@ let V='plan';let CANVOTE=true;
 const DAYC=['#C9A9A6','#A8B5A2','#9DB1BF','#B7A3B5','#D1BFA3','#C9A58C','#8FA9A5'];
 const SECC={dine:'#C9A58C',flt:'#9DB1BF',pack:'#A8B5A2',wish:'#C9A9A6',exp:'#D1BFA3',tax:'#A8B5A2',notice:'#B7A3B5',fx:'#B7A3B5',share:'#C9A9A6'};
 const setDC=c=>document.documentElement.style.setProperty('--dc',c);
-const SEC={plan:'行程',backup:'備選景點',dine:'餐廳',wish:'願望',exp:'旅費',flt:'機票',pack:'行李',notice:'注意事項',fx:'匯率',tax:'購物退稅'};
+const SEC={plan:'行程',backup:'備選景點',dine:'餐廳',wish:'願望',exp:'旅費',flt:'機票',pack:'行李',notice:'注意事項',tax:'購物退稅',fx:'匯率'};
 const PRIVATE_VOTER_SECTIONS=new Set(['exp','tax','flt']);
 function voterRestricted(){return SHARE_ROLE==='voter'}
-function renderNav(){if(voterRestricted()&&PRIVATE_VOTER_SECTIONS.has(V))V='plan';$('nav').innerHTML=Object.entries(SEC).filter(([k])=>k!=='tax'&&(!voterRestricted()||!PRIVATE_VOTER_SECTIONS.has(k))).map(([k,v])=>`<button class="tab" role="tab" aria-selected="${k===V}" data-v="${k}">${v}</button>`).join('')+`<button class="tab" type="button" role="tab" id="shareJump" aria-selected="${V==='share'}" data-v="share" ${canManageShares()&&!LOCAL_TEST?'':'hidden'}>🔗 分享管理</button>`+(!voterRestricted()?`<button class="tab" role="tab" aria-selected="${V==='tax'}" data-v="tax">購物退稅</button>`:'')}
+function renderNav(){if(voterRestricted()&&PRIVATE_VOTER_SECTIONS.has(V))V='plan';$('nav').innerHTML=Object.entries(SEC).filter(([k])=>!voterRestricted()||!PRIVATE_VOTER_SECTIONS.has(k)).map(([k,v])=>`<button class="tab" role="tab" aria-selected="${k===V}" data-v="${k}">${v}</button>`).join('')+`<button class="tab" type="button" role="tab" id="shareJump" aria-selected="${V==='share'}" data-v="share" ${canManageShares()&&!LOCAL_TEST?'':'hidden'}>🔗 分享管理</button>`}
 function norm(){S.rates??={};if(!(parseFloat(S.rates.JPY)>0)&&parseFloat(S.rate)>0)S.rates.JPY=parseFloat(S.rate);S.rate='';[S.wish,S.dine,S.exp,S.flt].forEach(L=>(L||[]).forEach(o=>{if(o.img&&!o.imgs){o.imgs=[o.img];delete o.img}}));S.packCats??=['日用品','票券','衣物','電子用品','藥品'];S.notices??=[];S.dine??=[];if(!RO)(S.wish||[]).forEach(o=>{o.id??=uid()});S.flt??=[];S.pack??=[];S.wish??=[];S.exp??=[];S.taxFree??=[];S.backupSpots??=[];S.people??=['我'];S.fc??='JPY';S.hc??='TWD';S.rate??=''}
 const R=()=>parseFloat((S.rates||{})[S.fc])||0;
 const f2=n=>(Math.round(n*100)/100).toLocaleString();
