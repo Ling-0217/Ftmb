@@ -527,7 +527,7 @@ input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:var(--acc)}
   .backup-card .backup-add-row .btn.main{font-size:11px!important;padding:4px 8px!important}
 }
 
-#sharePage[hidden]{display:none!important}#sharePage{margin-top:12px}
+#sharePage[hidden],#shareManager[hidden]{display:none!important}#sharePage{margin-top:12px}#share-manager-slot #sharePage:not([hidden]){display:block!important}#share-manager-slot #shareManager:not([hidden]){display:block!important}
 .share-page-title{margin:0 0 6px;font-size:19px;font-weight:700}
 /* ===== Okinawa Pastel Journal: visual-only preview (2026-11-11) ===== */
 :root{
@@ -1585,14 +1585,19 @@ async function renderShareManager(){
   const allowed=canManageShares()&&!LOCAL_TEST;
   if(box)box.hidden=!allowed;
   if(jump)jump.hidden=!allowed;
-  if(!box||!allowed||!sb)return;
+  if(!box||!allowed)return;
+  const list=box.querySelector('[data-share-list]');
+  if(!sb){if(list)list.textContent='雲端連線尚未就緒，請稍後再試。';return}
+  try{
   const byToken=SHARE_TOKEN&&SHARE_ROLE==='owner';
   const {data,error}=byToken
     ?await sb.rpc('trip_share_list',{p_owner_token:SHARE_TOKEN})
     :await sb.rpc('trip_owner_share_list');
-  if(error){box.querySelector('[data-share-list]').textContent='無法讀取分享清單：'+error.message;return}
+  if(error)throw error;
+  if(!canManageShares()||LOCAL_TEST)return;
   const rows=Array.isArray(data)?data:[];
-  box.querySelector('[data-share-list]').innerHTML=rows.map(x=>'<div class="share-row"><div><b>'+esc(x.label||'未命名分享')+'</b><small>'+({editor:'共同編輯',voter:'願望登記',viewer:'唯讀'}[x.role]||x.role)+' · '+(x.revoked_at?'已撤銷':'使用中')+'</small></div><div class="share-row-actions">'+(!x.revoked_at?'<button class="btn del" data-share-revoke="'+esc(x.id)+'">撤銷</button>':'')+'</div></div>').join('')||'<p class="sub">目前尚未建立給朋友的分享連結。</p>';
+  list.innerHTML=rows.map(x=>'<div class="share-row"><div><b>'+esc(x.label||'未命名分享')+'</b><small>'+({editor:'共同編輯',voter:'願望登記',viewer:'唯讀'}[x.role]||x.role)+' · '+(x.revoked_at?'已撤銷':'使用中')+'</small></div><div class="share-row-actions">'+(!x.revoked_at?'<button class="btn del" data-share-revoke="'+esc(x.id)+'">撤銷</button>':'')+'</div></div>').join('')||'<p class="sub">目前尚未建立給朋友的分享連結。</p>';
+  }catch(err){if(list&&canManageShares())list.textContent='無法讀取分享清單：'+(err.message||'連線失敗')+'。請稍後重試。'}
 }
 async function loadShareMode(authSession=null){
   const params=new URLSearchParams(location.search);let token=params.get('share')||'';
@@ -1958,11 +1963,10 @@ function render(){
   if(V==='manage'&&!canUseManagement())V='plan';
   if(V==='manage'&&!managementTabs().includes(MANAGE_TAB))MANAGE_TAB='backup';
   norm();renderNav();$('trip').value=S.title;
-  const P=V==='plan',SH=V==='manage'&&MANAGE_TAB==='share'&&canManageShares()&&!LOCAL_TEST;
+  const P=V==='plan';
   [document.querySelector('.meta'),$('tabs'),$('day'),$('mapbar'),$('mapsvg'),$('mapcap')].forEach(x=>x.style.display=P?'':'none');
   $('oth').style.display=P?'none':'';
-  $('sharePage').hidden=!SH;
-  if(SH){setDC(SECC.manage);renderOther();void renderShareManager();return}
+  if(P){const page=$('sharePage');if(page)page.hidden=true;}
   if(!P){setDC(SECC[V]);renderOther();return}
   if(S.cur>=S.days.length)S.cur=S.days.length-1;
   renderMap();setDC(DAYC[S.cur%DAYC.length]);
@@ -2314,7 +2318,7 @@ function finishCollectionEdit(k){const old=parkedDrafts[k]||null;delete parkedDr
 function managementHtml(){
   const tabs=managementTabs();if(!tabs.includes(MANAGE_TAB))MANAGE_TAB='backup';
   const k=MANAGE_TAB,header='<section class="manage-header"><h2>資料管理</h2><div class="manage-tabs" role="tablist" aria-label="資料管理分類">'+tabs.map(t=>'<button type="button" class="btn manage-tab" role="tab" aria-selected="'+(k===t)+'" data-manage-tab="'+t+'">'+MANAGE_LABELS[t]+'</button>').join('')+'</div></section>';
-  if(k==='share')return header;
+  if(k==='share')return header+'<div id="share-manager-slot"></div>';
   if(k==='people')return header+peopleManagerHtml();
   if(k==='fx')return header+ratesManagerHtml();
   if(collectionEditActive(k))return header+'<div class="manage-open-edit"><p>這個分類有尚未完成的編輯，請先儲存或取消。</p><button class="btn main" data-manage-view="'+k+'">回到'+SEC[k]+'編輯</button></div>';
@@ -2359,7 +2363,18 @@ function renderOther(){
   }else if(V==='manage'){
     h=managementHtml();
   }
-  $('oth').innerHTML=h;updateSum();applyRO();paintVotes();paintWarn();paintDist();if(V==='wish')refreshWishVotes();if(V==='backup')applyBackupSearch();if(V==='dine')applyCollectionSearch('dine');
+  const host=$('oth'),page=$('sharePage');
+  // Keep the real form DOM (including a newly created link) intact across renders.
+  if(page&&host.contains(page)){page.hidden=true;host.after(page)}
+  host.innerHTML=h;
+  const shareSlot=$('share-manager-slot');
+  if(page&&shareSlot&&V==='manage'&&MANAGE_TAB==='share'&&canManageShares()&&!LOCAL_TEST){
+    shareSlot.appendChild(page);
+    page.hidden=false;
+    const manager=$('shareManager');if(manager)manager.hidden=false;
+    void renderShareManager();
+  }else if(page)page.hidden=true;
+  updateSum();applyRO();paintVotes();paintWarn();paintDist();if(V==='wish')refreshWishVotes();if(V==='backup')applyBackupSearch();if(V==='dine')applyCollectionSearch('dine');
 }
 
 
