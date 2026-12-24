@@ -2259,6 +2259,19 @@ function backupSpotEditorHtml(){
   return '<div class="backup-form-grid"><label class="wide">景點名稱<input data-spotdraft="1" data-f="name" value="'+esc(o.name||'')+'" placeholder="例如：古宇利島"></label><label>地區<select data-spotdraft="1" data-f="region">'+BACKUP_REGIONS.map(x=>'<option'+(x===(o.region||'中部')?' selected':'')+'>'+x+'</option>').join('')+'</select></label><label>景點類型<input data-spotdraft="1" data-f="kind" value="'+esc(o.kind??backupKinds(o).join('、'))+'" placeholder="例如：神社、伴手禮店（可用頓號分隔）"></label><label>地址／地點<input data-spotdraft="1" data-f="addr" value="'+esc(o.addr||'')+'" placeholder="可填地址或景點名稱"></label><label class="wide">備註<textarea data-spotdraft="1" data-f="note" rows="3" placeholder="想去的原因、注意事項…">'+esc(o.note||'')+'</textarea></label>'+hoursBlock(o,true,S.cur,'')+ticketBlock(o,true)+spotDraftPhotos(o)+'</div>';
 }
 
+function backupSpotOriginalMap(o){
+  // Imported pin links are kept for accurate navigation; never show them as raw note text.
+  const isMapUrl=u=>/^https:\/\/(?:www\.)?google\.com\/maps\/[^\s]+$/i.test(String(u||''));
+  if(isMapUrl(o.mapUrl))return o.mapUrl;
+  for(const line of String(o.note||'').split(/\r?\n/)){
+    const m=line.match(/^\s*Google\s*地圖\s*[:：]\s*(https:\/\/[^\s]+)\s*$/i);
+    if(m&&isMapUrl(m[1]))return m[1];
+  }
+  return '';
+}
+function backupSpotDisplayNote(o){
+  return String(o.note||'').split(/\r?\n/).filter(line=>!/^\s*Google\s*地圖\s*[:：]\s*https:\/\/(?:www\.)?google\.com\/maps\/[^\s]+\s*$/i.test(line)).join('\n').trim();
+}
 function backupSpotReadDetails(o){
   // Time and price already appear in the compact card summary.
   // Expand only for genuinely additional information, without duplicates.
@@ -2268,7 +2281,8 @@ function backupSpotReadDetails(o){
   const closures=(Array.isArray(o.closedDates)?o.closedDates:[]).join('、');
   const ticketUrl=ticketLink(o.ticketUrl);
   const rows=[];
-  if(o.note)rows.push('<div class="backup-note">'+esc(o.note)+'</div>');
+  const displayNote=backupSpotDisplayNote(o);
+  if(displayNote)rows.push('<div class="backup-note">'+esc(displayNote)+'</div>');
   if(weekdays)rows.push('<div class="backup-detail-line"><strong>每週公休：</strong>'+esc(weekdays)+'</div>');
   if(closures)rows.push('<div class="backup-detail-line"><strong>特殊休館：</strong>'+esc(closures)+'</div>');
   if(ticketUrl)rows.push('<div class="backup-detail-line"><a href="'+esc(ticketUrl)+'" target="_blank" rel="noopener noreferrer">開啟官方購票／預約網址</a></div>');
@@ -2279,7 +2293,8 @@ function backupSpotCard(o,i){
   const days=S.days.map((d,j)=>'<option value="'+j+'"'+(j===S.cur?' selected':'')+'>第 '+(j+1)+' 天'+(d.name?'｜'+esc(d.name):'')+'</option>').join('');
   const added=S.days.map((d,j)=>({d,j})).find(x=>x.d.items.some(it=>it.backupId===o.id));
   const status=added?'<div class="backup-status">已加入正式行程：第 '+(added.j+1)+' 天</div>':'<div class="backup-status">尚未加入正式行程</div>';
-  const map=o.addr?'<a class="btn" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(o.addr)+'">地圖</a>':'';
+  const mapHref=backupSpotOriginalMap(o)||(o.addr?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(o.addr):'');
+  const map=mapHref?'<a class="btn" target="_blank" rel="noopener noreferrer" href="'+esc(mapHref)+'">地圖</a>':'';
   const ticketSet=!!(o.ticketType&&o.ticketType!=='unknown'||o.ticketBooking&&o.ticketBooking!=='unknown'||o.ticketPrice||o.ticketUrl||o.ticketNote||o.ticketBooked);
   const ticket=ticketSet?'<div class="backup-ticket-summary">🎟 '+esc(ticketSummary(o))+'</div>':'';
   return '<li class="dine-card backup-card" data-i="'+i+'" data-search="'+esc([o.name,o.region,backupKinds(o).join(' '),o.addr,o.note].join(' ').toLowerCase())+'">'+
