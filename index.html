@@ -1036,8 +1036,9 @@ main:has(#tabs .tab[data-tab="4"][aria-selected="true"]){
 <section id="photoCapacity" hidden style="margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card)"><b>雲端容量</b><p class="sub" id="photoCapacityText">讀取中…</p><button type="button" class="btn" id="photoCapacityRefresh" data-keep="1">更新容量</button> <button type="button" class="btn" id="photoStorageCopy" data-keep="1" hidden>複製現有照片到私人空間</button><p class="sub" id="photoCopyStatus" aria-live="polite"></p></section>
     <section id="cloudConflictPanel" class="share-migrate" hidden>
       <b>這台裝置有尚未確認同步的行程</b>
-      <p class="sub">為避免覆蓋照片與行程，已暫停自動上傳。請先下載完整備份，再選擇保留哪一版。</p>
+      <p class="sub" id="cloudConflictText">為避免覆蓋照片與行程，已暫停自動上傳。請先下載完整備份，再選擇保留哪一版。</p>
       <div class="share-row-actions">
+        <button class="btn" id="recoverRead" type="button" hidden>重新讀取雲端版本</button>
         <button class="btn" id="recoverLocal">保留本機版並同步</button>
         <button class="btn" id="recoverRemote">改用雲端版</button>
       </div>
@@ -1078,6 +1079,7 @@ let SHARE_WAS_EXPLICIT=false; // A user-opened ?share= link always takes precede
 /* Offline-first recovery: the full trip (including photos) lives in IndexedDB,
    rather than exhausting Safari's small localStorage allocation. */
 let recoveryDirty=false,recoveryReady=false,recoveryConflict=null,recoveryWriteChain=Promise.resolve();
+let conflictAwaitingRemote=false,conflictReadBusy=false;
 let recoveryTimer=0,localSaveWarningShown=false;
 let cloudSaving=false,cloudRevision=0,cloudRetryMs=15000,cloudRetryHandle=0,cloudResave=false;
 let cloudSavedUpdatedAt=''; // Database version token for safe, conditional saves.
@@ -1173,8 +1175,59 @@ function recoverySave(dirty=true){
 window.addEventListener('pagehide',()=>{if(recoveryDirty)recoveryPersist(S,true)});
 function showCloudConflict(remote){
   recoveryConflict=remote||null;
+  conflictAwaitingRemote=!!recoveryConflict&&!okS(recoveryConflict);
+  if(!recoveryConflict)conflictReadBusy=false;
   const panel=document.getElementById('cloudConflictPanel');
   if(panel)panel.hidden=!recoveryConflict;
+  const message=document.getElementById('cloudConflictText');
+  if(message)message.textContent=conflictAwaitingRemote
+    ?'已停止自動上傳與重試，本機修改保留中。請先下載本機完整備份，再手動讀取雲端版本。'
+    :'為避免覆蓋照片與行程，已暫停自動上傳。請先下載完整備份，再選擇保留哪一版。';
+  const read=document.getElementById('recoverRead');
+  if(read){read.hidden=!conflictAwaitingRemote;read.disabled=conflictReadBusy}
+  for(const id of ['recoverLocal','recoverRemote']){
+    const btn=document.getElementById(id);
+    if(btn)btn.disabled=conflictAwaitingRemote||conflictReadBusy;
+  }
+}
+function isTripVersionConflict(error){
+  return !!error&&(error.code==='PT409'||error.code==='40001'||/Trip version conflict|Trip version changed|Trip version unavailable or changed|version-checked saving is required/i.test(error.message||''));
+}
+function stopForTripVersionConflict(){
+  // Block future writes immediately, even when the remote image read would fail.
+  clearTimeout(cloudTimer);cloudTimer=0;
+  clearTimeout(shareTimer);shareTimer=0;
+  clearTimeout(cloudRetryHandle);cloudRetryHandle=0;
+  clearTimeout(shareRetryHandle);shareRetryHandle=0;
+  recoveryDirty=true;
+  showCloudConflict({});
+  cloudStatus('雲端版本已變動，停止自動重試。本機修改保留中；請先備份。');
+  void recoveryPersist(S,true);
+}
+async function readConflictRemote(){
+  if(!recoveryConflict||!conflictAwaitingRemote||conflictReadBusy||!sb)return;
+  const token=SHARE_TOKEN,user=cloudSession?.user?.id;
+  if(!token&&!user){cloudStatus('請重新登入，再手動讀取雲端版本。');return}
+  conflictReadBusy=true;showCloudConflict({});
+  cloudStatus('正在手動讀取最新雲端版本，仍停止自動上傳…');
+  try{
+    const response=token?await sb.rpc('trip_share_get',{p_token:token}):await loadCloudTrip();
+    if(token!==SHARE_TOKEN||(!token&&user!==cloudSession?.user?.id)||!recoveryConflict)return;
+    if(response.error)throw response.error;
+    const row=response.data;
+    if(!row||!row.updated_at||!okS(row.data))throw new Error('尚未取得完整雲端版本');
+    if(token){shareUpdated=row.updated_at;shareBaseSnapshot=cloneTripData(row.data)}
+    else{cloudSavedUpdatedAt=row.updated_at;cloudBaseSnapshot=cloneTripData(row.data)}
+    conflictReadBusy=false;showCloudConflict(row.data);
+    cloudStatus('已讀取最新雲端版本，尚未上傳本機修改；確認備份後再選擇版本。');
+  }catch(error){
+    if(token===SHARE_TOKEN&&(!token?user===cloudSession?.user?.id:true)&&recoveryConflict){
+      cloudStatus('尚未取得完整雲端版本：'+(error.message||'連線失敗')+'。自動上傳仍停止，本機修改保留中。');
+    }
+  }finally{
+    conflictReadBusy=false;
+    if(recoveryConflict)showCloudConflict(recoveryConflict);
+  }
 }
 let cloudPreviewLoading=false,previewMedia=new Map(),photoCopyBusy=false;
 let editPhotoCache=new Map(),editPhotoCacheUser='',photoMirrorQueue=new Map(),photoMirrorRunning=false,photoMirrorRetry=0,accountPollBusy=false;
@@ -1521,16 +1574,7 @@ async function cloudShareSaveNow(){
         p_token:SHARE_TOKEN,p_expected_updated_at:shareUpdated,p_patch:patch
       });
       if(error){
-        const conflict=error.code==='40001'||/Trip version conflict|Trip version changed/.test(error.message||'');
-        if(conflict){
-          const {data:remote,error:readError}=await sb.rpc('trip_share_get',{p_token:SHARE_TOKEN});
-          if(readError)throw readError;
-          if(remote&&okS(remote.data)){
-            shareUpdated=remote.updated_at;
-            shareBaseSnapshot=JSON.parse(JSON.stringify(remote.data));
-            showCloudConflict(remote.data);
-          }
-        }
+        if(isTripVersionConflict(error))stopForTripVersionConflict();
         throw error;
       }
       if(!data||!data.updated_at)throw new Error('雲端未回傳儲存版本');
@@ -1702,7 +1746,7 @@ async function pollAccountState(){
   }catch(e){console.warn('Account refresh deferred',e)}finally{accountPollBusy=false}
 }
 async function cloudSaveNow(){
-  if(CLOUD_PREVIEW||!sb||!cloudSession||RO||recoveryConflict||cloudSaving)return;
+  if(CLOUD_PREVIEW||!sb||!cloudSession||RO||recoveryConflict||cloudSaving||!cloudResave)return;
   cloudSaving=true;cloudResave=false;
   const revision=cloudRevision;
   const snapshot=cloneTripData(S);
@@ -1718,17 +1762,7 @@ async function cloudSaveNow(){
         p_expected_updated_at:cloudSavedUpdatedAt,p_patch:patch
       });
       if(error){
-        const conflict=error.code==='40001'||/Trip version conflict|Trip version changed/.test(error.message||'');
-        if(conflict){
-          const {data:remote, error:readError}=await loadCloudTrip();
-          if(readError)throw readError;
-          if(remote&&okS(remote.data)){
-            cloudSavedUpdatedAt=remote.updated_at;
-            cloudBaseSnapshot=JSON.parse(JSON.stringify(remote.data));
-            showCloudConflict(remote.data);
-            // Keep local editing active; the conflict flag prevents cloud writes.
-          }
-        }
+        if(isTripVersionConflict(error))stopForTripVersionConflict();
         throw error;
       }
       if(!updatedTime)throw new Error('資料庫未回傳確認時間，無法認定已儲存');
@@ -3488,8 +3522,9 @@ document.addEventListener('click',async e=>{
   if(e.target.closest('#share-upload-local')&&pendingLocal){S=pendingLocal;pendingLocal=null;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(err){}const m=document.getElementById('shareMigrate');if(m)m.hidden=true;shareDirty=true;await cloudShareSaveNow();render();flash('已將本機資料上傳到雲端')}
 });
 document.getElementById('backupTrip').addEventListener('click',exportCompleteTrip);
+document.getElementById('recoverRead').addEventListener('click',readConflictRemote);
 document.getElementById('recoverLocal').addEventListener('click',async()=>{
-  if(!recoveryConflict)return;
+  if(!recoveryConflict||conflictAwaitingRemote||conflictReadBusy||!okS(recoveryConflict))return;
   if(!confirm('將以本機版覆蓋雲端版本。請先下載完整備份，確定要上傳本機版嗎？'))return;
   showCloudConflict(null);
   recoveryDirty=true;RO=false;render();
@@ -3498,7 +3533,7 @@ document.getElementById('recoverLocal').addEventListener('click',async()=>{
   else cloudStatus('本機資料保留中，待登入成功後再同步。');
 });
 document.getElementById('recoverRemote').addEventListener('click',async()=>{
-  if(!recoveryConflict||!okS(recoveryConflict))return;
+  if(!recoveryConflict||conflictAwaitingRemote||conflictReadBusy||!okS(recoveryConflict))return;
   if(!confirm('將改用雲端版本，先前的本機資料會保留一份救援副本。確定繼續嗎？'))return;
   await recoveryPersist(S,true,'previous-unsynced');
   S=recoveryConflict;recoveryDirty=false;showCloudConflict(null);
