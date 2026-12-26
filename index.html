@@ -1033,7 +1033,7 @@ main:has(#tabs .tab[data-tab="4"][aria-selected="true"]){
       <span id="cloudAuthMessage" class="sub" aria-live="polite" style="width:100%"></span>
     </div>
     <span id="cloudStatus" aria-live="polite">尚未登入：修改前請先登入，才能保存到雲端。</span>
-<section id="photoCapacity" hidden style="margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card)"><b>雲端容量</b><p class="sub" id="photoCapacityText">讀取中…</p><button type="button" class="btn" id="photoCapacityRefresh" data-keep="1">更新容量</button> <button type="button" class="btn" id="photoStorageCopy" data-keep="1" hidden>複製現有照片到私人空間</button><p class="sub" id="photoCopyStatus" aria-live="polite"></p></section>
+<section id="photoCapacity" hidden style="margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card)"><b>雲端容量</b><p class="sub" id="photoCapacityText">讀取中…</p><button type="button" class="btn" id="photoCapacityRefresh" data-keep="1">更新容量</button> <button type="button" class="btn" id="photoStorageCopy" data-keep="1" hidden>分批複製照片（最多3張）</button><p class="sub" id="photoCopyStatus" aria-live="polite"></p></section>
     <section id="cloudConflictPanel" class="share-migrate" hidden>
       <b>這台裝置有尚未確認同步的行程</b>
       <p class="sub" id="cloudConflictText">為避免覆蓋照片與行程，已暫停自動上傳。請先下載完整備份，再選擇保留哪一版。</p>
@@ -1373,40 +1373,124 @@ async function refreshPhotoCapacity(){
     const {data,error}=await sb.rpc('trip_storage_usage_v4');if(error||!data)throw error||new Error('無權限');
     const mb=n=>(Number(n)/1e6).toFixed(1);
     line.textContent='資料庫 '+mb(data.database_bytes)+' / 500 MB（約 '+(Number(data.database_bytes)/5e6).toFixed(1)+'%）；私人照片空間 '+mb(data.photo_storage_bytes)+' / 1000 MB（'+data.photo_storage_count+' 張）。舊資料庫保留 '+data.legacy_photo_count+' 張照片。';
-    copy.hidden=!CLOUD_PREVIEW||cloudPreviewLoading||!previewMedia.size;
+    copy.hidden=!CLOUD_PREVIEW||cloudPreviewLoading||!!SHARE_TOKEN||!cloudSavedUpdatedAt;
   }catch(e){line.textContent='容量讀取失敗：'+(e.message||'未知錯誤');copy.hidden=true;}
 }
+const runBoundedTripPhotoCopy=(()=>{
+// Offline prototype. No production credentials or endpoints.
+// Browser compatible with the site's existing v4 manifest and storage data-URL hash.
+const ID = /^[0-9a-f]{64}$/;
+const MARK = '@trip-media-v3:';
+const URI = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/;
+const MAX_FILE = 5 * 1024 * 1024;
+const MAX_BATCH_BYTES = 1024 * 1024;
+const LIMIT = 3;
+const PAGE = 100;
+const MAX_PAGES = 6;
+function activeIds(data) {
+  const ids = new Set();
+  const walk = v => {
+    if (typeof v === 'string' && v.startsWith(MARK)) {
+      const id = v.slice(MARK.length);
+      if (ID.test(id)) ids.add(id);
+    } else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+  };
+  walk(data);
+  return [...ids].sort();
+}
+async function checkedPhoto(photo, id) {
+  if (typeof photo !== 'string' || !ID.test(id)) throw Error('照片識別不符');
+  const m = URI.exec(photo);
+  if (!m || m[2].length > Math.ceil(MAX_FILE / 3) * 4 + 4) throw Error('照片格式或大小不符');
+  const raw = atob(m[2]);
+  if (!raw.length || raw.length > MAX_FILE || btoa(raw) !== m[2]) throw Error('照片內容格式不符');
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(photo));
+  const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+  if(hash!==id) throw Error('照片雜湊不符');
+  return new Blob([Uint8Array.from(raw,c=>c.charCodeAt(0))],{type:m[1]});
+}
+function duplicate(e) {
+  return !!e && (['409','Duplicate','ResourceAlreadyExists'].includes(String(e.statusCode??e.code??'')) && /already exists|duplicate/i.test(e.message||''));
+}
+async function runCopyBatch(api) {
+  // adapter: synchronous session snapshot, permission-checked RPC, authenticated private Storage.
+  const start=api.session();
+  const owner=()=>{const s=api.session();return s?.id===start?.id && s.role==='owner' && !s.share && !s.editing;};
+  if(!start?.id||!owner()) throw Error('僅行程擁有者可執行，編輯期間暫停');
+  const guard=()=>{if(!owner())throw Error('登入、權限或編輯狀態改變，已停止')};
+  const getManifest=async()=>{guard();const m=await api.manifest();guard();if(!m?.updated_at||typeof m?.data!=='object'||!m.data)throw Error('雲端清單無法核對');return m;};
+  const snapshot=await getManifest();
+  const ids=activeIds(snapshot.data);
+  const requireSame=async()=>{const m=await getManifest();if(m.updated_at!==snapshot.updated_at)throw Error('雲端版本變更，已停止');return m;};
+  const present=new Set();
+  let finished=false;
+  for(let page=0;page<MAX_PAGES;page++){
+    guard();
+    const result=await api.list({offset:page*PAGE,limit:PAGE,sortBy:{column:'name',order:'asc'}});
+    guard();
+    if(!Array.isArray(result)) throw Error('無法核對私人照片清單');
+    for(const obj of result)if(obj?.id&&ID.test(obj.name))present.add(obj.name);
+    if(result.length<PAGE){finished=true;break;}
+  }
+  if(!finished)throw Error('照片清單過大，停止本批');
+  const missing=ids.filter(id=>!present.has(id)), copied=[];
+  let bytes=0, stopped=null;
+  for(const id of missing.slice(0,LIMIT)){
+    try{
+      await requireSame();
+      guard();
+      const payload=await api.readDatabase(id,snapshot.updated_at);
+      guard();
+      const blob=await checkedPhoto(payload,id);
+      guard();
+      if(bytes+blob.size>MAX_BATCH_BYTES){stopped='本批已達保守大小限制；原資料保留';break;}
+      await requireSame();guard();
+      let err=null;
+      try{await api.upload(id,blob,{upsert:false,contentType:blob.type,cacheControl:'3600'});}catch(e){err=e;}
+      guard();
+      if(err&&!duplicate(err))throw err;
+      const returned=await api.download(id);
+      guard();
+      if(!(returned instanceof Blob)||returned.type.split(';')[0]!==blob.type||returned.size!==blob.size)throw Error('私人照片讀回不符');
+      const a=new Uint8Array(await blob.arrayBuffer()),b=new Uint8Array(await returned.arrayBuffer());
+      guard();
+      if(a.some((v,i)=>v!==b[i]))throw Error('私人照片讀回內容不一致');
+      await requireSame();guard();
+      copied.push(id);bytes+=blob.size;
+      await api.onProgress?.({copied:copied.length,remaining:missing.length-copied.length});
+      guard();
+    }catch(e){stopped=e.message||'複製中止';break;}
+  }
+  // Existence in list is NOT content verification; no clearing old DB bytes.
+  return {version:snapshot.updated_at,active:ids.length,listedExisting:ids.length-missing.length,copied,bytes,remaining:missing.length-copied.length,stopped};
+}
+
+return runCopyBatch;
+})();
 async function copyPhotosToPrivateStorage(){
-  if(!CLOUD_PREVIEW||cloudPreviewLoading||!sb||!cloudSession||EMAIL_ROLE!=='owner'||photoCopyBusy||!previewMedia.size)return;
-  if(!confirm('將目前雲端行程引用的照片複製到私人檔案空間，逐張核對，不刪除資料庫原始照片。確定執行？'))return;
+  if(!CLOUD_PREVIEW||cloudPreviewLoading||!cloudSavedUpdatedAt||!sb||!cloudSession||EMAIL_ROLE!=='owner'||SHARE_TOKEN||photoCopyBusy)return;
+  if(recoveryDirty||recoveryConflict||cloudSaving||cloudResave||editorActive()){document.getElementById('photoCopyStatus').textContent='仍有編輯或儲存正在進行，請稍後再試。';return;}
+  if(!confirm('本次最多複製 3 張尚未存入私人空間的照片，逐張核對；不刪除原始資料，確定執行？'))return;
   const btn=document.getElementById('photoStorageCopy'),status=document.getElementById('photoCopyStatus');
-  const userId=cloudSession.user.id,photos=new Map(previewMedia);
-  photoCopyBusy=true;btn.disabled=true;
+  photoCopyBusy=true;btn.disabled=true;status.textContent='正在核對雲端清單及私人照片…';
   try{
-    const bucket='okinawa-private-photos';
-    const {error:bucketError}=await sb.storage.createBucket(bucket,{public:false,fileSizeLimit:5242880,allowedMimeTypes:['image/jpeg','image/png','image/webp']});
-    if(bucketError&&!/already exists|duplicate/i.test(bucketError.message||''))throw bucketError;
-    const store=sb.storage.from(bucket);
-    let done=0;
-    for(const [id,photo] of photos){
-      if(cloudSession?.user?.id!==userId||EMAIL_ROLE!=='owner')throw new Error('登入狀態改變，已停止');
-      const m=photo.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
-      if(!m)throw new Error('照片格式尚未支援');
-      const raw=atob(m[2]),bytes=new Uint8Array(raw.length);
-      for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
-      const blob=new Blob([bytes],{type:m[1]});
-      const {error:uploadError}=await store.upload(id,blob,{upsert:false,contentType:m[1],cacheControl:'3600'});
-      if(uploadError&&!/already exists|duplicate/i.test(uploadError.message||''))throw uploadError;
-      const {data:verified,error:readError}=await store.download(id);
-      if(readError||!verified)throw readError||new Error('未能核對照片');
-      const back=new Uint8Array(await verified.arrayBuffer());
-      if(back.length!==bytes.length||back.some((v,i)=>v!==bytes[i]))throw new Error('照片內容不一致，停止複製');
-      status.textContent='已逐張核對 '+(++done)+' / '+photos.size+' 張。原本資料庫照片不刪除。';
-    }
-    status.textContent='已完整複製並核對 '+done+' 張行程照片；原本資料庫資料完整保留。';
-  }catch(e){status.textContent='複製中止：'+(e.message||'未知錯誤')+'。原資料未刪除，可再次執行以核對已複製的照片。'}
+    const store=sb.storage.from('okinawa-private-photos');
+    const unwrap=({data,error})=>{if(error)throw error;return data};
+    const result=await runBoundedTripPhotoCopy({
+      session:()=>({id:cloudSession?.user?.id,role:EMAIL_ROLE,share:!!SHARE_TOKEN,editing:!CLOUD_PREVIEW||cloudPreviewLoading||cloudSaving||cloudResave||recoveryDirty||!!recoveryConflict||editorActive()}),
+      manifest:async()=>{const m=unwrap(await sb.rpc('trip_read_manifest_v4'));if(!m||!okS(m.data)||!m.updated_at)throw new Error('雲端資料無法核對');return m},
+      list:async options=>unwrap(await store.list('',options)),
+      readDatabase:async(id,version)=>unwrap(await sb.rpc('trip_read_images_v4',{p_ids:[id],p_updated_at:version}))?.[id],
+      upload:async(id,blob,opts)=>unwrap(await store.upload(id,blob,opts)),
+      download:async id=>unwrap(await store.download(id)),
+      onProgress:({copied,remaining})=>{status.textContent='本批已核對 '+copied+' 張；依本批清單尚有 '+remaining+' 張待複製。';}
+    });
+    status.textContent='本批已複製並核對 '+result.copied.length+' 張。依本批開始時的清單，已存在 '+result.listedExisting+' 張（尚未逐張重新核對），剩餘 '+result.remaining+' 張待複製。'+(result.stopped?' 已停止：'+result.stopped+'。':'')+' 原始照片全部保留。';
+  }catch(e){status.textContent='複製中止：'+(e.message||'未知錯誤')+'。原始照片全部保留。';}
   finally{photoCopyBusy=false;btn.disabled=false;void refreshPhotoCapacity()}
 }
+
+
 document.getElementById('photoCapacityRefresh').addEventListener('click',refreshPhotoCapacity);
 document.getElementById('photoStorageCopy').addEventListener('click',copyPhotosToPrivateStorage);
 async function exportCloudPreviewBackup(){
