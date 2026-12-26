@@ -1374,6 +1374,8 @@ async function refreshPhotoCapacity(){
     const mb=n=>(Number(n)/1e6).toFixed(1);
     line.textContent='資料庫 '+mb(data.database_bytes)+' / 500 MB（約 '+(Number(data.database_bytes)/5e6).toFixed(1)+'%）；私人照片空間 '+mb(data.photo_storage_bytes)+' / 1000 MB（'+data.photo_storage_count+' 張）。舊資料庫保留 '+data.legacy_photo_count+' 張照片。';
     copy.hidden=!CLOUD_PREVIEW||cloudPreviewLoading||!!SHARE_TOKEN||!cloudSavedUpdatedAt;
+    const copyStatus=document.getElementById('photoCopyStatus');
+    if(!copy.hidden&&!copyStatus.textContent)copyStatus.textContent='每次最多複製3張，逐張核對；原始照片不刪除。';
   }catch(e){line.textContent='容量讀取失敗：'+(e.message||'未知錯誤');copy.hidden=true;}
 }
 const runBoundedTripPhotoCopy=(()=>{
@@ -1468,12 +1470,16 @@ async function runCopyBatch(api) {
 return runCopyBatch;
 })();
 async function copyPhotosToPrivateStorage(){
-  if(!CLOUD_PREVIEW||cloudPreviewLoading||!cloudSavedUpdatedAt||!sb||!cloudSession||EMAIL_ROLE!=='owner'||SHARE_TOKEN||photoCopyBusy)return;
-  if(recoveryDirty||recoveryConflict||cloudSaving||cloudResave||editorActive()){document.getElementById('photoCopyStatus').textContent='仍有編輯或儲存正在進行，請稍後再試。';return;}
-  if(!confirm('本次最多複製 3 張尚未存入私人空間的照片，逐張核對；不刪除原始資料，確定執行？'))return;
   const btn=document.getElementById('photoStorageCopy'),status=document.getElementById('photoCopyStatus');
+  if(photoCopyBusy)return;
+  if(!CLOUD_PREVIEW||cloudPreviewLoading||!cloudSavedUpdatedAt||!sb||!cloudSession||EMAIL_ROLE!=='owner'||SHARE_TOKEN){
+    status.textContent='尚未完成擁有者登入或雲端載入，請等候或重新整理。';return;
+  }
   photoCopyBusy=true;btn.disabled=true;status.textContent='正在核對雲端清單及私人照片…';
   try{
+    if(recoveryDirty||recoveryConflict||cloudSaving||cloudResave||editorActive()){
+      status.textContent='仍有編輯或儲存正在進行，請稍後再試。';return;
+    }
     const store=sb.storage.from('okinawa-private-photos');
     const unwrap=({data,error})=>{if(error)throw error;return data};
     const result=await runBoundedTripPhotoCopy({
