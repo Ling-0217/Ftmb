@@ -977,6 +977,7 @@ main:has(#tabs .tab[data-tab="4"][aria-selected="true"]){
 .notice-source summary{color:var(--sub);font-size:13px}
 .notice-source .notice-saved-note{margin-top:9px;color:var(--sub);font-size:13px}
 @media(max-width:420px){.notice-video-thumb{width:74px;height:42px}.notice-video{gap:7px}.notice-video .notice-play{display:none}.notice-media .trip-photo-thumb{height:140px}}
+ .wish-shop-field select{width:100%;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:9px;border-radius:8px;font-size:14px}.wish-shop-custom{display:grid;gap:4px;margin-top:4px}.wish-shop-custom[hidden]{display:none!important}.wish-shop-tag{display:inline-block;font-size:12px;border-radius:99px;padding:2px 8px;border:1px solid var(--line);color:var(--ink);background:var(--ft);max-width:100%;overflow-wrap:anywhere}.wish-shop-add{margin:8px 10px 2px;font-size:13px}
 </style>
 
 <style>
@@ -1123,7 +1124,7 @@ function editorActive(){
   return !!document.querySelector('.photo-viewer')||!!DAY_EDIT||!!(a&&a.closest('main')&&!a.closest('.foot')&&a.matches('input,textarea,select,[contenteditable="true"]'))||
     !!(collectionPhotoPending.size||DINE_EDIT>=0||WISH_EDIT>=0||BACKUP_EDIT>=0||EXP_EDIT>=0||TAX_EDIT>=0||
       (DINE_DRAFT&&[DINE_DRAFT.name,DINE_DRAFT.addr,DINE_DRAFT.note,DINE_DRAFT.open,DINE_DRAFT.close,DINE_DRAFT.open2,DINE_DRAFT.close2,(DINE_DRAFT.imgs||[]).length].some(Boolean))||
-      (WISH_DRAFT&&[WISH_DRAFT.t,WISH_DRAFT.price,WISH_DRAFT.note,(WISH_DRAFT.imgs||[]).length].some(Boolean))||
+      (WISH_DRAFT&&[WISH_DRAFT.t,WISH_DRAFT.price,WISH_DRAFT.note,WISH_DRAFT.shop,(WISH_DRAFT.imgs||[]).length].some(Boolean))||
       (BACKUP_DRAFT&&[BACKUP_DRAFT.name,BACKUP_DRAFT.addr,BACKUP_DRAFT.note,BACKUP_DRAFT.open,BACKUP_DRAFT.close,BACKUP_DRAFT.ticketPrice,BACKUP_DRAFT.ticketNote,BACKUP_DRAFT.ticketUrl,(BACKUP_DRAFT.imgs||[]).length].some(Boolean))||
       (EXP_DRAFT&&[EXP_DRAFT.t,EXP_DRAFT.amt,(EXP_DRAFT.imgs||[]).length].some(Boolean))||
       (TAX_DRAFT&&['shop','date','amount','tax','platform','expectedRefund','feeRate','platformFee','refundFee','cardFee','cashFee','actualReceived','rate','receiptRef'].some(k=>TAX_DRAFT[k]!==''&&TAX_DRAFT[k]!=null))||
@@ -2517,7 +2518,7 @@ function renderOther(){
     const L=S.wish.map((o,i)=>({o,i})).filter(x=>WF==='全部'||(x.o.cat||'其他')===WF);
     const opt=arr=>arr.map(c=>'<option value="'+esc(c)+'"'+(c===WF?' selected':'')+'>'+esc(c)+'</option>').join('');
     h=(RO||WISH_EDIT<0?'':wishCollectionEditor())+
-      '<section class="wish-list-section"><div class="dine-section-title">願望清單 <span class="dine-count">共 '+S.wish.length+' 項</span></div><div class="collection-filter"><input id="wish-search" type="search" placeholder="搜尋願望名稱、分類或備註…" aria-label="搜尋願望"><label>分類<select id="wfil" data-keep="1"><option value="全部"'+(WF==='全部'?' selected':'')+'>全部</option>'+opt(WC)+'</select></label></div><ul class="items wish-list">'+(shopWishes(L)||'<li class="empty">還沒有願望，可到「資料管理」新增。</li>')+'</ul><div class="empty" data-collection-no-results hidden>找不到符合條件的願望。</div></section><div class="total" id="sum"></div>';
+      '<section class="wish-list-section"><div class="dine-section-title">願望清單 <span class="dine-count">共 '+S.wish.length+' 項</span></div><div class="collection-filter"><input id="wish-search" type="search" placeholder="搜尋商品、店家、分類或備註…" aria-label="搜尋願望"><label>分類<select id="wfil" data-keep="1"><option value="全部"'+(WF==='全部'?' selected':'')+'>全部</option>'+opt(WC)+'</select></label></div><ul class="items wish-list">'+(shopWishes(L)||'<li class="empty">還沒有願望，可到「資料管理」新增。</li>')+'</ul><div class="empty" data-collection-no-results hidden>找不到符合條件的願望。</div></section><div class="total" id="sum"></div>';
    }else if(V==='exp'){
     h='<div class="expense-summary"><div class="total" id="sum"></div><div id="ptot" class="ptot"></div></div>'+
             '<section class="expense-editor"><div class="expense-section-title">'+(EXP_EDIT>=0?'編輯支出':'新增支出')+'</div>'+expenseEditorHtml()+'<div class="dine-editor-actions"><button class="btn main" data-exp-save>'+(EXP_EDIT>=0?'確定儲存':'確定新增')+'</button>'+'<button class="btn" data-exp-cancel>'+(EXP_EDIT>=0?'取消編輯':'清空未儲存支出')+'</button>'+'</div></section>'+
@@ -3039,15 +3040,32 @@ async function addExpenseDraftImgs(files){if(!EXP_DRAFT)return;EXP_DRAFT.imgs=EX
 function wishEditorHtml(){
   if(!WISH_DRAFT)WISH_DRAFT={t:'',price:'',cur:S.fc||'JPY',cat:WF!=='全部'?WF:WC[0],note:'',imgs:[]};
   const o=WISH_DRAFT,photos=(o.imgs||[]).map((u,j)=>'<div class="wish-draft-photo"><img src="'+esc(imgSrc(u))+'" alt=""><button type="button" class="btn del" data-wish-img-del="'+j+'">×</button></div>').join('');
-  return '<div class="wish-form-grid"><label class="dine-field dine-wide">商品名稱<input data-wdraft="1" data-f="t" value="'+esc(o.t||'')+'" placeholder="例如：相機、零食、藥妝"></label><label class="dine-field">預估價格<div class="wish-price-row"><input type="number" min="0" step="any" data-wdraft="1" data-f="price" value="'+esc(o.price||'')+'" placeholder="輸入金額"><select data-wdraft="1" data-f="cur">'+curOpts(o.cur||S.fc)+'</select></div></label><label class="dine-field">分類<select data-wdraft="1" data-f="cat">'+WC.map(c=>'<option'+(c===(o.cat||WC[0])?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select></label><label class="dine-field dine-wide">說明<textarea data-wdraft="1" data-f="note" rows="3" placeholder="尺寸、顏色、購買地點或其他備註">'+esc(o.note||'')+'</textarea></label><div class="dine-field dine-wide"><span>商品照片（可選）</span><div class="wish-draft-photos">'+photos+'<label class="wish-draft-add">＋<input type="file" accept="image/*" data-img="wishDraft" hidden></label></div></div></div>';
+  return '<div class="wish-form-grid"><label class="dine-field dine-wide">商品名稱<input data-wdraft="1" data-f="t" value="'+esc(o.t||'')+'" placeholder="例如：相機、零食、藥妝"></label><label class="dine-field">預估價格<div class="wish-price-row"><input type="number" min="0" step="any" data-wdraft="1" data-f="price" value="'+esc(o.price||'')+'" placeholder="輸入金額"><select data-wdraft="1" data-f="cur">'+curOpts(o.cur||S.fc)+'</select></div></label><label class="dine-field">分類<select data-wdraft="1" data-f="cat">'+WC.map(c=>'<option'+(c===(o.cat||WC[0])?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select></label>'+wishShopField(o)+'<label class="dine-field dine-wide">說明<textarea data-wdraft="1" data-f="note" rows="3" placeholder="尺寸、顏色、購買地點或其他備註">'+esc(o.note||'')+'</textarea></label><div class="dine-field dine-wide"><span>商品照片（可選）</span><div class="wish-draft-photos">'+photos+'<label class="wish-draft-add">＋<input type="file" accept="image/*" data-img="wishDraft" hidden></label></div></div></div>';
 }
 
+function canonicalWishShop(value){
+ const raw=String(value??'').trim().replace(/\s+/g,' ').slice(0,80);
+ const key=raw.normalize('NFKC').toLowerCase().replace(/[\s・\-－]/g,'');
+ if(/^(7(?:eleven|11)|711|七十一|小七)$/.test(key))return '7-11';
+ if(/^(familymart|famima|全家|全家便利商店|全家familymart|familymart全家|ファミリーマート)$/.test(key))return 'FamilyMart';
+ if(/^(lawson|lowson|羅森|罗森|ローソン|羅森lawson|lawson羅森)$/.test(key))return 'Lawson';
+ if(/^(sana|sana超市|san a|サンエー)$/.test(key))return 'San-A 超市';
+ if(/^(琉貿|琉貿百貨|琉貿百貨店|リウボウ)$/.test(key))return '琉貿百貨';
+ if(/^(無印良品|muji)$/.test(key))return '無印良品';
+ if(/^(唐吉訶德|唐吉柯德|donquijote|donki|ドンキホーテ|ドン・キホーテ)$/.test(key))return '唐吉訶德';
+ if(/^(松本清|matsumotokiyoshi|マツモトキヨシ)$/.test(key))return '松本清';
+ return raw;
+}
 function wishShop(o){
- const t=(o.t||'').trim(), n=o.note||'';
- const prefix=t.match(/^([^｜]{1,25})｜/);
- if(prefix&&/^(7-11|FamilyMart|Lawson|San-A 超市|無印良品)$/i.test(prefix[1]))return prefix[1];
+ if(typeof o.shop==='string')return canonicalWishShop(o.shop);
+ const t=String(o.t||'').trim(), n=String(o.note||'');
+ const prefix=t.match(/^([^｜|]{1,30})[｜|]/);
+ if(prefix){const k=canonicalWishShop(prefix[1]);if(['7-11','FamilyMart','Lawson','San-A 超市','無印良品','唐吉訶德','松本清','琉貿百貨'].includes(k))return k}
+ const declared=n.match(/^\s*(?:在哪找|購買地點|販售店家|店家)[：:]\s*([^。\n！!；;、，,]+)/m);
+ if(declared){const k=canonicalWishShop(declared[1]);if(['7-11','FamilyMart','Lawson','San-A 超市','無印良品','唐吉訶德','松本清','琉貿百貨'].includes(k))return k}
+ const sells=n.match(/^\s*(7[\s\-－]?(?:11|eleven)|全家(?:便利商店)?|family\s*mart|ファミリーマート|lawson|lowson|羅森|ローソン)\s*(?:販售|販売|有賣|可買|買得到)/i);
+ if(sells)return canonicalWishShop(sells[1]);
  if(!['食品零食','伴手禮','其他'].includes(o.cat))return '';
- if(/^7-11販售/.test(n))return '7-11';
  if(/^空人 |空人系列賣店/.test(t+' '+n))return '那霸機場・空人';
  if(/ANA FESTA/i.test(n))return '那霸機場・ANA FESTA';
  if(/San-A\s*超市/i.test(n))return 'San-A 超市';
@@ -3057,14 +3075,34 @@ function wishShop(o){
  if(/ほうき星/.test(t+n))return 'ほうき星';
  return '';
 }
+function wishShopField(o){
+ const base=['7-11','FamilyMart','Lawson','San-A 超市','琉貿百貨','唐吉訶德','松本清','大國藥妝','無印良品','AEON','那霸機場・空人','那霸機場・ANA FESTA','首里城・紅型商店','風獅爺餅乾・Shisa Cookie','ほうき星'];
+ const shops=[...new Set([...base,...(S.wish||[]).map(wishShop).filter(Boolean),...(typeof o.shop==='string'&&o.shop.trim()&&!o._shopCustom?[canonicalWishShop(o.shop)]:[])])];
+ const mode=o._shopCustom?'__custom':typeof o.shop==='string'?(o.shop.trim()?'shop:'+canonicalWishShop(o.shop):'__none'):'__auto';
+ const opt=(v,label)=>'<option value="'+esc(v)+'"'+(v===mode?' selected':'')+'>'+esc(label)+'</option>';
+ const guessed=typeof o.shop==='string'?'':wishShop(o);
+ const options=opt('__auto','自動辨識'+(guessed?'（'+guessed+'）':''))+opt('__none','不指定／不分店家')+shops.map(k=>opt('shop:'+k,k==='FamilyMart'?'FamilyMart 全家':k==='Lawson'?'Lawson 羅森':k)).join('')+opt('__custom','＋ 自訂其他店家');
+ return '<div class="dine-field dine-wide wish-shop-field"><label for="wish-shop-select">販售店家／購買地點</label><select id="wish-shop-select" data-wish-shop-select>'+options+'</select><label class="wish-shop-custom" '+(mode==='__custom'?'':'hidden')+'>自訂店家<input data-wdraft="1" data-f="shop" maxlength="80" value="'+esc(o._shopCustom?o.shop||'':'')+'" placeholder="輸入店家或商場名稱"></label><span class="sub">同一店家的商品會整理在一起；其他可能購買的地點仍可寫在說明。</span></div>';
+}
+function selectWishShop(value){
+ if(!WISH_DRAFT||RO||voterRestricted())return;
+ const box=oth.querySelector('.wish-shop-custom'),input=box?.querySelector('input');
+ if(value==='__custom'){
+   WISH_DRAFT._shopCustom=true;WISH_DRAFT.shop='';if(box)box.hidden=false;if(input){input.value='';input.focus()}
+ }else{
+   delete WISH_DRAFT._shopCustom;
+   WISH_DRAFT.shop=value==='__auto'?null:value==='__none'?'':canonicalWishShop(value.replace(/^shop:/,''));
+   if(box)box.hidden=true;if(input)input.value='';
+ }
+}
 function shopWishes(rows){
  const groups=new Map();
  for(const x of rows){const key=wishShop(x.o)||x.i;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(x)}
  const grouped=[],single=[];
  for(const [key,items] of groups){
  const cards=items.map(x=>wishCard(x.o,x.i)).join('');
- if(items.length===1){single.push(cards);continue}
- grouped.push('<li class="shopBlock"><details><summary>'+esc(key)+'<span>'+items.length+' 項</span></summary><ul class="shopGoods">'+cards+'</ul></details></li>');
+ if(typeof key!=='string'){single.push(cards);continue}
+ grouped.push('<li class="shopBlock"><details data-wish-group="'+esc(key)+'"><summary>'+esc(key)+'<span>'+items.length+' 項</span></summary>'+(!RO&&!voterRestricted()?'<button class="btn wish-shop-add" data-wish-add-shop="'+esc(key)+'">＋ 在此店家新增商品</button>':'')+'<ul class="shopGoods">'+cards+'</ul></details></li>');
  }
  return grouped.concat(single).join('');
 }
@@ -3096,7 +3134,7 @@ function wishCard(o,i){
     '<div class="wish-card-info">'+
       '<div class="wish-card-title"><strong>'+esc(o.t||'未命名願望')+'</strong></div>'+
       '<div class="wish-card-meta">'+
-        '<span class="dine-category">'+esc(o.cat||'其他')+'</span>'+
+        '<span class="dine-category">'+esc(o.cat||'其他')+'</span>'+(wishShop(o)?'<span class="wish-shop-tag">'+esc(wishShop(o))+'</span>':'')+
         '<div class="wish-card-price"><span class="wish-price-caption">預估價格</span><strong class="'+(hasPrice?'wish-price-value':'wish-price-empty')+'">'+price+'</strong></div>'+
       '</div>'+
       '<div class="dine-card-summary">'+esc(o.note||'尚無備註')+'</div>'+
@@ -3302,6 +3340,7 @@ oth.addEventListener('change',e=>{
   if(d.img==='dineDraft'){addDineDraftImgs(e.target.files);return}
   if(d.img==='wishDraft'){addWishDraftImgs(e.target.files);return}
   if(e.target.dataset.edraft==='1'){if(EXP_DRAFT){const f=e.target.dataset.f;if(f==='split'){const n=+e.target.dataset.n,z=new Set(EXP_DRAFT.split||[]);e.target.checked?z.add(n):z.delete(n);EXP_DRAFT.split=[...z]}else EXP_DRAFT[f]=e.target.value}return}
+  if(e.target.hasAttribute('data-wish-shop-select')){selectWishShop(e.target.value);return}
   if(e.target.dataset.wdraft==='1'){if(WISH_DRAFT)WISH_DRAFT[e.target.dataset.f]=e.target.value;return}
   if(d.draft==='1'&&d.f==='cat'){DINE_DRAFT.cat=e.target.value;return}
   if(d.img!==undefined){addImgs(d.img,+d.i,e.target.files);return}
@@ -3365,8 +3404,9 @@ oth.onclick=e=>{
   if(e.target.closest('[data-exp-cancel]')){EXP_EDIT=-1;EXP_DRAFT=null;render();return}
   const expImgDel=e.target.closest('[data-exp-img-del]');if(expImgDel){EXP_DRAFT.imgs.splice(+expImgDel.dataset.expImgDel,1);render();return}
   const wishSave=e.target.closest('[data-wish-save]');
-  if(wishSave){if(RO||voterRestricted())return;if(collectionPhotoPending.has(WISH_DRAFT)){flash('圖片處理中，請稍候');return}const o=WISH_DRAFT||{};if(!(o.t||'').trim()){flash('請先輸入商品名稱');oth.querySelector('[data-wdraft][data-f="t"]')?.focus();return}const item={t:(o.t||'').trim(),price:o.price||'',cur:o.cur||S.fc,cat:o.cat||'其他',note:o.note||'',imgs:o.imgs||[],id:WISH_EDIT>=0?(S.wish[WISH_EDIT]?.id||uid()):uid(),done:WISH_EDIT>=0?!!S.wish[WISH_EDIT]?.done:false};if(WISH_EDIT>=0)S.wish[WISH_EDIT]=Object.assign({},S.wish[WISH_EDIT],item);else S.wish.push(item);finishCollectionEdit('wish');save();render();flash('願望已儲存');return}
-  const wishEdit=e.target.closest('[data-wish-edit]');if(wishEdit){if(!beginCollectionEdit('wish'))return;WISH_EDIT=+wishEdit.dataset.wishEdit;WISH_DRAFT=JSON.parse(JSON.stringify(S.wish[WISH_EDIT]||{}));render();oth.querySelector('.wish-editor')?.scrollIntoView({behavior:'smooth',block:'start'});return}
+  if(wishSave){if(RO||voterRestricted())return;if(collectionPhotoPending.has(WISH_DRAFT)){flash('圖片處理中，請稍候');return}const o=WISH_DRAFT||{};if(!(o.t||'').trim()){flash('請先輸入商品名稱');oth.querySelector('[data-wdraft][data-f="t"]')?.focus();return}if(o._shopCustom&&!String(o.shop||'').trim()){flash('請輸入自訂店家名稱');oth.querySelector('.wish-shop-custom input')?.focus();return}const item={t:(o.t||'').trim(),price:o.price||'',cur:o.cur||S.fc,cat:o.cat||'其他',shop:typeof o.shop==='string'?canonicalWishShop(o.shop):null,note:o.note||'',imgs:o.imgs||[],id:WISH_EDIT>=0?(S.wish[WISH_EDIT]?.id||uid()):uid(),done:WISH_EDIT>=0?!!S.wish[WISH_EDIT]?.done:false};if(WISH_EDIT>=0)S.wish[WISH_EDIT]=Object.assign({},S.wish[WISH_EDIT],item);else S.wish.push(item);finishCollectionEdit('wish');save();render();if(V==='wish'){const group=wishShop(item);for(const d of oth.querySelectorAll('[data-wish-group]'))if(d.dataset.wishGroup===group)d.open=true}flash('願望已儲存');return}
+  const addToShop=e.target.closest('[data-wish-add-shop]');if(addToShop){if(!canUseManagement()||collectionEditActive('wish')||collectionPhotoPending.has(WISH_DRAFT)){flash('請先完成目前的願望編輯');return}if(WISH_DRAFT&&[WISH_DRAFT.t,WISH_DRAFT.price,WISH_DRAFT.note,(WISH_DRAFT.imgs||[]).length].some(Boolean)){flash('已有尚未儲存的願望，請先到資料管理完成');return}WISH_DRAFT={t:'',price:'',cur:S.fc||'JPY',cat:WF!=='全部'?WF:WC[0],shop:canonicalWishShop(addToShop.dataset.wishAddShop),note:'',imgs:[]};MANAGE_TAB='wish';V='manage';render();oth.querySelector('[data-wdraft][data-f="t"]')?.focus();return}
+  const wishEdit=e.target.closest('[data-wish-edit]');if(wishEdit){if(!beginCollectionEdit('wish'))return;WISH_EDIT=+wishEdit.dataset.wishEdit;WISH_DRAFT=JSON.parse(JSON.stringify(S.wish[WISH_EDIT]||{}));if(typeof WISH_DRAFT.shop!=='string')WISH_DRAFT.shop=wishShop(WISH_DRAFT)||null;render();oth.querySelector('.wish-editor')?.scrollIntoView({behavior:'smooth',block:'start'});return}
   if(e.target.closest('[data-wish-cancel]')){if(collectionPhotoPending.has(WISH_DRAFT)){flash('圖片處理中，請稍候');return}finishCollectionEdit('wish');render();return}
   const wishImgDel=e.target.closest('[data-wish-img-del]');if(wishImgDel){WISH_DRAFT.imgs.splice(+wishImgDel.dataset.wishImgDel,1);render();return}
   const dineSave=e.target.closest('[data-dine-save]');
