@@ -989,7 +989,7 @@ main:has(#tabs .tab[data-tab="4"][aria-selected="true"]){
 .dine-plan-add{margin-top:10px}
 .ro .trip-photo-add,.ro .dine-plan-add{display:none}
 </style>
-<style>.wish-list .shopBlock{list-style:none;display:block;grid-column:1/-1;min-width:0;padding:0;border:1px solid #cadfdc;border-radius:14px;background:#fff}.shopBlock summary{cursor:pointer;padding:15px;background:#eff8f6;color:#215e59;font-weight:700;border-radius:14px}.shopBlock summary span{float:right;font-size:13px}.shopGoods{display:grid;gap:12px;list-style:none;margin:0;padding:8px;grid-template-columns:minmax(0,1fr)}.wish-list [hidden]{display:none!important}</style></head>
+<style>.wish-list .shopBlock{list-style:none;display:block;grid-column:1/-1;min-width:0;padding:0;border:1px solid #cadfdc;border-radius:14px;background:#fff}.shopBlock summary{cursor:pointer;padding:15px;background:#eff8f6;color:#215e59;font-weight:700;border-radius:14px}.shopBlock summary span{float:right;font-size:13px}.shopGoods{display:grid;gap:12px;list-style:none;margin:0;padding:8px;grid-template-columns:minmax(0,1fr)}.wish-list [hidden]{display:none!important}</style><style>.wishViews{display:flex;padding:4px;background:#edf3f1;border-radius:12px}.wishViews button{flex:1;border:none;background:transparent;border-radius:9px;padding:9px 2px;font-size:15px;cursor:pointer}.wishViews [aria-pressed=true]{background:#215e59;color:white}.wish-list .shopBlock{margin-bottom:7px}.shopGoods .shopBlock summary{background:white;font-size:14px;padding:11px}.shopBlock summary span{margin-left:6px;font-weight:400}.shopBlock summary{overflow-wrap:anywhere}</style></head>
 <body>
 <main class="">
   <div class="journal-cover" aria-hidden="true">
@@ -2515,10 +2515,10 @@ function renderOther(){
   }else if(V==='pack'){h=packHtml()}else if(V==='wish'){
 
     let wishIdsChanged=false;S.wish.forEach(o=>{if(!o.id){o.id=uid();wishIdsChanged=true}});if(wishIdsChanged)save();
-    const L=S.wish.map((o,i)=>({o,i})).filter(x=>WF==='全部'||(x.o.cat||'其他')===WF);
+    const L=S.wish.map((o,i)=>({o,i})).filter(x=>WF==='全部'||wishType(x.o)===WF);
     const opt=arr=>arr.map(c=>'<option value="'+esc(c)+'"'+(c===WF?' selected':'')+'>'+esc(c)+'</option>').join('');
     h=(RO||WISH_EDIT<0?'':wishCollectionEditor())+
-      '<section class="wish-list-section"><div class="dine-section-title">願望清單 <span class="dine-count">共 '+S.wish.length+' 項</span></div><div class="collection-filter"><input id="wish-search" type="search" placeholder="搜尋商品、店家、分類或備註…" aria-label="搜尋願望"><label>分類<select id="wfil" data-keep="1"><option value="全部"'+(WF==='全部'?' selected':'')+'>全部</option>'+opt(WC)+'</select></label></div><ul class="items wish-list">'+(shopWishes(L)||'<li class="empty">還沒有願望，可到「資料管理」新增。</li>')+'</ul><div class="empty" data-collection-no-results hidden>找不到符合條件的願望。</div></section><div class="total" id="sum"></div>';
+      '<section class="wish-list-section"><div class="dine-section-title">願望清單 <span class="dine-count">共 '+S.wish.length+' 項</span></div><div class="wishViews">'+['cat','place'].map((m,i)=>'<button type="button" data-keep="1" data-wmode="'+m+'" aria-pressed="'+(wishMode===m)+'">'+(i?'依購買地點':'依商品分類')+'</button>').join('')+'</div><label style="display:flex;align-items:center;gap:6px;margin:10px 0;font-size:14px"><input type="checkbox" style="width:18px;height:18px" id="wishPending" data-keep="1" '+(wishPending?'checked':'')+'>隱藏已購買</label><div class="collection-filter"><input id="wish-search" data-keep="1" value="'+esc(wishQuery)+'" type="search" placeholder="搜尋商品、店家、分類或備註…" aria-label="搜尋願望"><label>分類<select id="wfil" data-keep="1"><option value="全部"'+(WF==='全部'?' selected':'')+'>全部</option>'+opt(WC)+'</select></label></div><ul class="items wish-list">'+(shopWishes(L)||(S.wish.length?'':'<li class="empty">還沒有願望，可到「資料管理」新增。</li>'))+'</ul><div class="empty" data-collection-no-results hidden>找不到符合條件的願望。</div></section><div class="total" id="sum"></div>';
    }else if(V==='exp'){
     h='<div class="expense-summary"><div class="total" id="sum"></div><div id="ptot" class="ptot"></div></div>'+
             '<section class="expense-editor"><div class="expense-section-title">'+(EXP_EDIT>=0?'編輯支出':'新增支出')+'</div>'+expenseEditorHtml()+'<div class="dine-editor-actions"><button class="btn main" data-exp-save>'+(EXP_EDIT>=0?'確定儲存':'確定新增')+'</button>'+'<button class="btn" data-exp-cancel>'+(EXP_EDIT>=0?'取消編輯':'清空未儲存支出')+'</button>'+'</div></section>'+
@@ -2552,7 +2552,7 @@ function renderOther(){
     const manager=$('shareManager');if(manager)manager.hidden=false;
     void renderShareManager();
   }else if(page)page.hidden=true;
-  updateSum();applyRO();paintVotes();paintWarn();paintDist();if(V==='wish')refreshWishVotes();if(V==='backup')applyBackupSearch();if(V==='dine')applyCollectionSearch('dine');
+  updateSum();applyRO();paintVotes();paintWarn();paintDist();if(V==='wish'){applyCollectionSearch('wish');refreshWishVotes()}if(V==='backup')applyBackupSearch();if(V==='dine')applyCollectionSearch('dine');
 }
 
 
@@ -2733,7 +2733,11 @@ function packHtml(){
   return `<div class="ppl"><input id="newcat" placeholder="新增分類，例如：藥品"><button class="btn" data-addcat="1">＋ 分類</button><button class="btn" type="button" data-manage-packcats="1" aria-pressed="${PACK_CAT_EDIT_MODE}">${PACK_CAT_EDIT_MODE?'完成管理':'管理分類'}</button></div><div class="chips">${C.map((c,i)=>`<span class="chip">${esc(c)}${PACK_CAT_EDIT_MODE?`<button class="btn del" type="button" data-delcat="${i}" aria-label="刪除分類「${esc(c)}」">刪除</button>`:''}</span>`).join('')}</div>${PACK_CAT_EDIT_MODE?'<p class="sub">分類刪除前會再次確認；已有的行李不會一起刪除。</p>':''}${body}<div class="total" id="sum"></div>`;
 }
 function ptotHtml(){const {paid,owed}=expenseTotals();const renderPerson=obj=>{const lines=currencyLines(obj);let total=0,known=false;Object.entries(obj).forEach(([cur,n])=>{const rate=expenseRate(cur);if(rate){total+=n*rate;known=true}});return lines+(known?`<small>${esc(S.hc)} ${f2(total)}</small>`:'')};return `<div class="ptot-head"><span>旅伴</span><span>已付</span><span>應分攤</span></div>`+S.people.map((p,i)=>`<div class="ptot-row"><b>${esc(p)}</b><span>${renderPerson(paid[i])}</span><span>${renderPerson(owed[i])}</span></div>`).join('')}
-const WC=['食品零食','美妝保養','服飾','藥妝','文具雜貨','伴手禮','御守／御朱印','其他'];
+let wishMode='cat',wishQuery='',wishPending=false;
+const wishOpen=new Set();
+document.addEventListener('toggle',e=>{const k=e.target.dataset?.wishGroup;if(k&&!wishQuery.trim()&&e.target.isConnected){if(e.target.open)wishOpen.add(k);else wishOpen.delete(k)}},true);
+document.addEventListener('click',e=>{const b=e.target.closest('[data-wmode]');if(b){wishMode=b.dataset.wmode;render()}});
+const WC=['食品零食','美妝保養','服飾','藥妝','文具雜貨','伴手禮','御守／御朱印','御城印／城跡紀念品','生活用品','保健品','其他'];
 const CUR=['JPY','TWD','USD','EUR','KRW','THB','HKD','CNY'];
 let WF='全部',ME=null,COORD={},WISH_EDIT=-1,WISH_DRAFT=null;
 function dinfo(){let t='';if(S.start&&S.end){const n=Math.round((new Date(S.end)-new Date(S.start))/864e5)+1;t=n>0?'共 '+n+' 天'+(n!==S.days.length?'（目前排了 '+S.days.length+' 天）':''):'回國日早於出發日，請確認'}$('dinfo').textContent=t}
@@ -3082,7 +3086,7 @@ function wishShopField(o){
  const opt=(v,label)=>'<option value="'+esc(v)+'"'+(v===mode?' selected':'')+'>'+esc(label)+'</option>';
  const guessed=typeof o.shop==='string'?'':wishShop(o);
  const options=opt('__auto','自動辨識'+(guessed?'（'+guessed+'）':''))+opt('__none','不指定／不分店家')+shops.map(k=>opt('shop:'+k,k==='FamilyMart'?'FamilyMart 全家':k==='Lawson'?'Lawson 羅森':k)).join('')+opt('__custom','＋ 自訂其他店家');
- return '<div class="dine-field dine-wide wish-shop-field"><label for="wish-shop-select">販售店家／購買地點</label><select id="wish-shop-select" data-wish-shop-select>'+options+'</select><label class="wish-shop-custom" '+(mode==='__custom'?'':'hidden')+'>自訂店家<input data-wdraft="1" data-f="shop" maxlength="80" value="'+esc(o._shopCustom?o.shop||'':'')+'" placeholder="輸入店家或商場名稱"></label><span class="sub">同一店家的商品會整理在一起；其他可能購買的地點仍可寫在說明。</span></div>';
+ return '<div class="dine-field dine-wide wish-shop-field"><label for="wish-shop-select">販售店家／購買地點</label><select id="wish-shop-select" data-wish-shop-select>'+options+'</select><label class="wish-shop-custom" '+(mode==='__custom'?'':'hidden')+'>自訂店家<input data-wdraft="1" data-f="shop" maxlength="80" value="'+esc(o._shopCustom?o.shop||'':'')+'" placeholder="輸入店家或商場名稱"></label><label>其他購買地點<input data-wdraft="1" data-f="extraPlaces" value="'+esc(o.extraPlaces||'')+'" placeholder="多個地點用頓號分開，例如 全家、Lawson"></label></div>';
 }
 function selectWishShop(value){
  if(!WISH_DRAFT||RO||voterRestricted())return;
@@ -3095,33 +3099,52 @@ function selectWishShop(value){
    if(box)box.hidden=true;if(input)input.value='';
  }
 }
+function wishPlaces(o){
+ const places=[wishShop(o),...String(o.extraPlaces||'').split(/[、,，;；\n]/)].map(canonicalWishShop).filter(Boolean);
+ if(!places.length&&o.shop==null){const m=String(o.t||'').match(/波上宮|沖宮|普天滿宮|普天満宮|西來院|首里城|今歸仁城|座喜味城|勝連城|中城城/);if(m)places.push(m[0])}
+ return [...new Set(places)]
+}
+function wishType(o){
+ if(/御城印|城跡紀念品/.test(o.t))return '御城印／城跡紀念品';
+ if(/御朱印|御守/.test(o.t))return '御守／御朱印';
+ return o.cat||'其他'
+}
+function placeType(p){
+ for(const [re,k] of [[/神社|宮|寺|院|神宮/,'神社・寺院'],[/城跡|城址|首里城|今歸仁城|座喜味城|勝連城|中城城|歷史/,'城跡・歷史景點'],[/FamilyMart|Lawson|7-11|超商|便利商店/i,'便利商店'],[/機場|空港|ANA FESTA/,'那霸機場'],[/文具|善林堂|CARTOLERIA|手帳/i,'文具專賣店'],[/超市|百貨|AEON|商場|唐吉/i,'超市・百貨'],[/藥|松本清|首里石鹼|首里石鹸/,'藥妝・保養'],[/無印良品|生活用品/,'生活用品']])if(re.test(p))return k;
+ return '特色店家・其他'
+}
 function shopWishes(rows){
- const groups=new Map();
- for(const x of rows){const key=wishShop(x.o)||x.i;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(x)}
- const grouped=[],single=[];
- for(const [key,items] of groups){
+ const groups=new Map(),byPlace=wishMode==='place';
+ for(const x of rows){
+ const ps=byPlace?wishPlaces(x.o):[];
+ for(const p of ps.length?ps:['']){
+ const key=!byPlace?wishType(x.o):p?placeType(p):'尚未指定地點';
+ if(!groups.has(key))groups.set(key,new Map());
+ const shops=groups.get(key);if(!shops.has(p))shops.set(p,[]);shops.get(p).push(x)
+ }}
+ function fold(k,label,body){return '<li class="shopBlock"><details data-wish-group="'+esc(k)+'" '+(wishOpen.has(k)?'open':'')+'><summary><span></span>'+esc(label)+'</summary>'+body+'</details></li>'}
+ return [...groups].map(([k,shops])=>fold(wishMode+k,k,'<ul class="shopGoods">'+[...shops].map(([p,items])=>{
  const cards=items.map(x=>wishCard(x.o,x.i)).join('');
- if(typeof key!=='string'){single.push(cards);continue}
- grouped.push('<li class="shopBlock"><details data-wish-group="'+esc(key)+'"><summary>'+esc(key)+'<span>'+items.length+' 項</span></summary>'+(!RO&&!voterRestricted()?'<button class="btn wish-shop-add" data-wish-add-shop="'+esc(key)+'">＋ 在此店家新增商品</button>':'')+'<ul class="shopGoods">'+cards+'</ul></details></li>');
- }
- return grouped.concat(single).join('');
+ return !p?cards:fold('shop:'+p,p,(!RO&&!voterRestricted()?'<button class="btn wish-shop-add" data-wish-add-shop="'+esc(p)+'">＋ 在此店家新增商品</button>':'')+'<ul class="shopGoods">'+cards+'</ul>')
+ }).join('')+'</ul>')).join('')
 }
 function filterShopWishes(list,q){
  let shown=0;
  for(const card of list.querySelectorAll('.wish-card')){
  const o=S.wish[+card.dataset.i];
- card.hidden=!!q&&![o.t,o.note,o.price,o.cat,wishShop(o)].join(' ').toLowerCase().includes(q);
- if(!card.hidden)shown++;
+ card.querySelector('[data-f="done"]').checked=!!o.done;
+ card.hidden=(wishPending&&!!o.done)||!!q&&![o.t,o.note,o.price,o.cat,wishType(o),...wishPlaces(o),...wishPlaces(o).map(placeType)].join(' ').toLowerCase().includes(q);
+ if(!card.hidden)shown++
  }
  for(const b of list.querySelectorAll('.shopBlock')){
- const d=b.querySelector('details'), count=b.querySelectorAll('.wish-card:not([hidden])').length;
- b.hidden=!count;
- d.querySelector('summary span').textContent=count+' 項';
- if(q){if(!d.hasAttribute('data-prev'))d.dataset.prev=String(d.open);d.open=!!count}
- else if(d.hasAttribute('data-prev')){d.open=d.dataset.prev==='true';delete d.dataset.prev}
+ const d=b.firstElementChild,ids=new Set([...b.querySelectorAll('.wish-card:not([hidden])')].map(c=>c.dataset.i));
+ b.hidden=!ids.size;
+ d.querySelector('summary span').textContent='待買 '+[...ids].filter(i=>!S.wish[i].done).length+' / '+ids.size+' 項';
+ d.open=q?!!ids.size:wishOpen.has(d.dataset.wishGroup)
  }
- oth.querySelector('[data-collection-no-results]').hidden=!!shown||!q;
+ oth.querySelector('[data-collection-no-results]').hidden=!!shown||!S.wish.length
 }
+
 function wishCard(o,i){
   const cur=o.cur||S.fc||'JPY';
   const canVote=!!SHARE_TOKEN&&['owner','editor','voter'].includes(SHARE_ROLE);
@@ -3134,7 +3157,7 @@ function wishCard(o,i){
     '<div class="wish-card-info">'+
       '<div class="wish-card-title"><strong>'+esc(o.t||'未命名願望')+'</strong></div>'+
       '<div class="wish-card-meta">'+
-        '<span class="dine-category">'+esc(o.cat||'其他')+'</span>'+(wishShop(o)?'<span class="wish-shop-tag">'+esc(wishShop(o))+'</span>':'')+
+        '<span class="dine-category">'+esc(wishType(o))+'</span>'+(wishPlaces(o).length?'<span class="wish-shop-tag">'+esc(wishPlaces(o).join('、'))+'</span>':'')+
         '<div class="wish-card-price"><span class="wish-price-caption">預估價格</span><strong class="'+(hasPrice?'wish-price-value':'wish-price-empty')+'">'+price+'</strong></div>'+
       '</div>'+
       '<div class="dine-card-summary">'+esc(o.note||'尚無備註')+'</div>'+
@@ -3293,7 +3316,7 @@ oth.addEventListener('input',e=>{
   if(d.tf){TAX_DRAFT[d.tf]=t.value;updateTaxPreview();return}
   if(t.dataset.noticeField){if(!RO&&NOTICE_DRAFT)NOTICE_DRAFT[t.dataset.noticeField]=t.value;return}
   if(t.id==='notice-search'){applyNoticeFilters();return}
-  if(t.id==='wish-search'){applyCollectionSearch('wish');return}
+  if(t.id==='wish-search'){wishQuery=t.value;applyCollectionSearch('wish');return}
   if(t.id==='backup-search'){BACKUP_QUERY=t.value;applyBackupSearch();return}
   if(t.dataset.spotdraft==='1'){if(t.dataset.f?.startsWith('ticket')){updateTicketField(BACKUP_DRAFT,t);updateTicketPanel(t.closest('.backup-editor'),BACKUP_DRAFT)}else updateHoursField(BACKUP_DRAFT,t);return}
   if(t.id==='dine-search'){DINE_QUERY=t.value;applyCollectionSearch('dine');return}
@@ -3312,7 +3335,7 @@ oth.addEventListener('input',e=>{
   else o[d.f]=t.value;
   if(d.k==='dine'&&(d.f==='name'||d.f==='addr')){delete o.lat;delete o.lng}
   save();updateSum();
-  if(d.k==='dine')paintWarn();
+  if(d.k==='wish'&&d.f==='done')applyCollectionSearch('wish');if(d.k==='dine')paintWarn();
 });
 oth.addEventListener('change',e=>{
   const d=e.target.dataset;
@@ -3327,7 +3350,7 @@ oth.addEventListener('change',e=>{
   if(e.target.id==='notice-filter-cat'){applyNoticeFilters();return}
   if((d.k==='pack'||d.k==='wish')&&d.f==='cat'){render();return}
   if(d.k==='notices'&&['cat','links','videos'].includes(d.f)){render();return}
-  if(e.target.id==='wfil'){WF=e.target.value;render();return}
+  if(e.target.id==='wishPending'){wishPending=e.target.checked;applyCollectionSearch('wish');return}if(e.target.id==='wfil'){WF=e.target.value;render();return}
   if(e.target.id==='backup-filter'){BACKUP_FILTER=e.target.value;render();return}
   if(e.target.id==='backup-kind-filter'){BACKUP_KIND_FILTER=e.target.value;render();return}
   if(e.target.matches('[data-spot-day]')){const card=e.target.closest('.backup-card');const o=S.backupSpots[+card.dataset.i];const status=card.querySelector('[data-spot-status]');if(status)status.innerHTML=hoursStatusHtml(o,+e.target.value,'');updateHoursRow(card,o,+e.target.value,'');return}
@@ -3404,7 +3427,7 @@ oth.onclick=e=>{
   if(e.target.closest('[data-exp-cancel]')){EXP_EDIT=-1;EXP_DRAFT=null;render();return}
   const expImgDel=e.target.closest('[data-exp-img-del]');if(expImgDel){EXP_DRAFT.imgs.splice(+expImgDel.dataset.expImgDel,1);render();return}
   const wishSave=e.target.closest('[data-wish-save]');
-  if(wishSave){if(RO||voterRestricted())return;if(collectionPhotoPending.has(WISH_DRAFT)){flash('圖片處理中，請稍候');return}const o=WISH_DRAFT||{};if(!(o.t||'').trim()){flash('請先輸入商品名稱');oth.querySelector('[data-wdraft][data-f="t"]')?.focus();return}if(o._shopCustom&&!String(o.shop||'').trim()){flash('請輸入自訂店家名稱');oth.querySelector('.wish-shop-custom input')?.focus();return}const item={t:(o.t||'').trim(),price:o.price||'',cur:o.cur||S.fc,cat:o.cat||'其他',shop:typeof o.shop==='string'?canonicalWishShop(o.shop):null,note:o.note||'',imgs:o.imgs||[],id:WISH_EDIT>=0?(S.wish[WISH_EDIT]?.id||uid()):uid(),done:WISH_EDIT>=0?!!S.wish[WISH_EDIT]?.done:false};if(WISH_EDIT>=0)S.wish[WISH_EDIT]=Object.assign({},S.wish[WISH_EDIT],item);else S.wish.push(item);finishCollectionEdit('wish');save();render();if(V==='wish'){const group=wishShop(item);for(const d of oth.querySelectorAll('[data-wish-group]'))if(d.dataset.wishGroup===group)d.open=true}flash('願望已儲存');return}
+  if(wishSave){if(RO||voterRestricted())return;if(collectionPhotoPending.has(WISH_DRAFT)){flash('圖片處理中，請稍候');return}const o=WISH_DRAFT||{};if(!(o.t||'').trim()){flash('請先輸入商品名稱');oth.querySelector('[data-wdraft][data-f="t"]')?.focus();return}if(o._shopCustom&&!String(o.shop||'').trim()){flash('請輸入自訂店家名稱');oth.querySelector('.wish-shop-custom input')?.focus();return}const item={t:(o.t||'').trim(),price:o.price||'',cur:o.cur||S.fc,cat:o.cat||'其他',extraPlaces:o.extraPlaces||'',shop:typeof o.shop==='string'?canonicalWishShop(o.shop):null,note:o.note||'',imgs:o.imgs||[],id:WISH_EDIT>=0?(S.wish[WISH_EDIT]?.id||uid()):uid(),done:WISH_EDIT>=0?!!S.wish[WISH_EDIT]?.done:false};if(WISH_EDIT>=0)S.wish[WISH_EDIT]=Object.assign({},S.wish[WISH_EDIT],item);else S.wish.push(item);finishCollectionEdit('wish');save();render();if(V==='wish'){for(const c of oth.querySelectorAll('.wish-card'))if(S.wish[c.dataset.i]===item)for(let d=c.closest('details');d;d=d.parentElement.closest('details'))d.open=true}flash('願望已儲存');return}
   const addToShop=e.target.closest('[data-wish-add-shop]');if(addToShop){if(!canUseManagement()||collectionEditActive('wish')||collectionPhotoPending.has(WISH_DRAFT)){flash('請先完成目前的願望編輯');return}if(WISH_DRAFT&&[WISH_DRAFT.t,WISH_DRAFT.price,WISH_DRAFT.note,(WISH_DRAFT.imgs||[]).length].some(Boolean)){flash('已有尚未儲存的願望，請先到資料管理完成');return}WISH_DRAFT={t:'',price:'',cur:S.fc||'JPY',cat:WF!=='全部'?WF:WC[0],shop:canonicalWishShop(addToShop.dataset.wishAddShop),note:'',imgs:[]};MANAGE_TAB='wish';V='manage';render();oth.querySelector('[data-wdraft][data-f="t"]')?.focus();return}
   const wishEdit=e.target.closest('[data-wish-edit]');if(wishEdit){if(!beginCollectionEdit('wish'))return;WISH_EDIT=+wishEdit.dataset.wishEdit;WISH_DRAFT=JSON.parse(JSON.stringify(S.wish[WISH_EDIT]||{}));if(typeof WISH_DRAFT.shop!=='string')WISH_DRAFT.shop=wishShop(WISH_DRAFT)||null;render();oth.querySelector('.wish-editor')?.scrollIntoView({behavior:'smooth',block:'start'});return}
   if(e.target.closest('[data-wish-cancel]')){if(collectionPhotoPending.has(WISH_DRAFT)){flash('圖片處理中，請稍候');return}finishCollectionEdit('wish');render();return}
