@@ -2737,7 +2737,7 @@ let wishMode='cat',wishQuery='',wishPending=false;
 const wishOpen=new Set();
 document.addEventListener('toggle',e=>{const k=e.target.dataset?.wishGroup;if(k&&!wishQuery.trim()&&e.target.isConnected){if(e.target.open)wishOpen.add(k);else wishOpen.delete(k)}},true);
 document.addEventListener('click',e=>{const b=e.target.closest('[data-wmode]');if(b){wishMode=b.dataset.wmode;render()}});
-const WC=['食品零食','美妝保養','服飾','藥妝','文具雜貨','伴手禮','御守／御朱印／御城印','生活用品','保健品','其他'];
+const WC=['食品零食','美妝保養','服飾','藥妝','文具雜貨','御守／御朱印／御城印','生活用品','保健品','其他'];
 const CUR=['JPY','TWD','USD','EUR','KRW','THB','HKD','CNY'];
 let WF='全部',ME=null,COORD={},WISH_EDIT=-1,WISH_DRAFT=null;
 function dinfo(){let t='';if(S.start&&S.end){const n=Math.round((new Date(S.end)-new Date(S.start))/864e5)+1;t=n>0?'共 '+n+' 天'+(n!==S.days.length?'（目前排了 '+S.days.length+' 天）':''):'回國日早於出發日，請確認'}$('dinfo').textContent=t}
@@ -3108,6 +3108,11 @@ function wishType(o){
  const c=o.cat||'其他';
  if(/御城印|御朱印|御守|城跡紀念品/.test(c)||/御城印|御朱印|御守/.test(o.t))return '御守／御朱印／御城印';
  if(c==='文具'||(c==='其他'&&/琉球彩墨|SAILOR|ink mazeru|JETSTREAM|uni.ball|Tono\s*&\s*Lims|墨水|鋼筆|原子筆|多功能筆|手帳|明信片|文具|萬年筆|中性筆|自動鉛筆/i.test(o.t)))return '文具雜貨';
+ if(/玻璃杯|馬克杯|保溫杯|陶瓷杯|酒杯|茶杯|水杯/.test(o.t))return '生活用品';
+ if(c==='伴手禮'||c==='其他'){
+ if(/可麗露|カヌレ|餅乾|巧克力|黑糖|蛋糕|零食|仙貝|洋芋片|食品|糖果|泡麵|果醬|鳳梨酥|紅芋塔|紅芋派|金楚糕|ちんすこう|クッキー/.test(o.t))return '食品零食';
+ if(c==='伴手禮')return '其他'
+ }
  return c
 }
 function placeType(p){
