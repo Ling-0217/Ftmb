@@ -3102,6 +3102,18 @@ function selectWishShop(value){
 function wishPlaces(o){
  const places=[wishShop(o),...String(o.extraPlaces||'').split(/[、,，;；\n]/)].map(canonicalWishShop).filter(Boolean);
  if(!places.length&&o.shop==null){const m=String(o.t||'').match(/波上宮|沖宮|普天滿宮|普天満宮|西來院|首里城|今歸仁城|座喜味城|勝連城|中城城/);if(m)places.push(m[0])}
+ if(o.shop==null){
+ const title=String(o.t||'').trim(),note=String(o.note||'').replace(/https?:\/\/\S+/g,'');
+ const shrine=title.match(/^[一-龥々ぁ-んァ-ンー]{1,15}(?:神社|宮|寺|院)(?=$|[ ｜・（(御])/);
+ if(shrine)places.push(shrine[0]);
+ const rules=[
+ [/唐吉[訶柯]德|ドンキ|DONKI/i,'唐吉訶德'],[/好市多|Costco/i,'日本好市多'],[/松本清/,'松本清'],[/大國藥妝/,'大國藥妝'],
+ [/樂園百貨店|琉貿/,'琉貿百貨'],[/那霸機場MIYAGEYA/i,'那霸機場・MIYAGEYA'],[/御菓子御殿國際通/,'御菓子御殿國際通門市'],[/那霸機場伴手禮店/,'那霸機場伴手禮店'],[/Calbee\+國際通/i,'Calbee+ 國際通店'],[/美國村北谷店/,'美國村北谷店'],[/しーさーどっとこむ/,'國際通・しーさーどっとこむ'],[/Kid House/i,'國際通・Kid House 琉球玻璃藝廊'],[/海想門市/,'海想'],[/謝花きっぱん店/,'謝花きっぱん店'],[/Chura Organics直營店/i,'壺川・Chura Organics 直營店'],[/Main Place 1F Hands/i,'那霸 Main Place・Hands'],[/AEON Rycom 1F LOFT/i,'AEON Rycom・LOFT'],[/PARCO CITY/i,'PARCO CITY・Hands'],[/iias豐崎3F LOFT/i,'iias 豐崎・LOFT'],[/那霸機場國際線2樓GAJU/,'那霸機場・國際線 2 樓'],[/美國村有人買到/,'美國村（待確認）']];
+ for(const [re,name] of rules)if(re.test(note))places.push(name);
+ if(/美國村北谷店/.test(note)&&note.includes('那霸店'))places.push('Snoopy 那霸店');
+ if(note.includes('藥妝店、伴手禮店或機場'))places.push('藥妝店（待確認）','伴手禮店（待確認）','那霸機場（待確認）');
+ if(note.includes('國際通或那霸機場'))places.push('國際通（待確認）','那霸機場（待確認）');
+ }
  return [...new Set(places)]
 }
 function wishType(o){
@@ -3116,7 +3128,7 @@ function wishType(o){
  return c
 }
 function placeType(p){
- for(const [re,k] of [[/神社|宮|寺|院|神宮/,'神社・寺院'],[/城跡|城址|首里城|今歸仁城|座喜味城|勝連城|中城城|歷史/,'城跡・歷史景點'],[/FamilyMart|Lawson|7-11|超商|便利商店/i,'便利商店'],[/機場|空港|ANA FESTA/,'那霸機場'],[/文具|善林堂|CARTOLERIA|手帳|文仁郎|BUNJIROU|Tono&Lims/i,'文具專賣店'],[/超市|百貨|AEON|商場|唐吉/i,'超市・百貨'],[/藥|松本清|首里石鹼|首里石鹸/,'藥妝・保養'],[/無印良品|生活用品/,'生活用品']])if(re.test(p))return k;
+ for(const [re,k] of [[/神社|宮|寺|院|神宮/,'神社・寺院'],[/城跡|城址|首里城|今歸仁城|座喜味城|勝連城|中城城|歷史/,'城跡・歷史景點'],[/FamilyMart|Lawson|7-11|超商|便利商店/i,'便利商店'],[/機場|空港|ANA FESTA/,'那霸機場'],[/文具|善林堂|CARTOLERIA|手帳|文仁郎|BUNJIROU|Tono&Lims/i,'文具專賣店'],[/超市|百貨|AEON|商場|唐吉|好市多|PARCO CITY|Main Place|iias/i,'超市・百貨'],[/藥|松本清|首里石鹼|首里石鹸/,'藥妝・保養'],[/無印良品|生活用品/,'生活用品']])if(re.test(p))return k;
  return '特色店家・其他'
 }
 function shopWishes(rows){
@@ -3163,7 +3175,7 @@ function wishCard(o,i){
     '<div class="wish-card-info">'+
       '<div class="wish-card-title"><strong>'+esc(o.t||'未命名願望')+'</strong></div>'+
       '<div class="wish-card-meta">'+
-        '<span class="dine-category">'+esc(wishType(o))+'</span>'+(wishPlaces(o).length?'<span class="wish-shop-tag">'+esc(wishPlaces(o).join('、'))+'</span>':'')+
+        '<span class="dine-category">'+esc(wishType(o))+'</span>'+(wishPlaces(o).length?'<span class="wish-shop-tag">'+esc((o.shop==null&&!wishShop(o)?'依品名或備註推定・待確認：':'')+wishPlaces(o).join('、'))+'</span>':'')+
         '<div class="wish-card-price"><span class="wish-price-caption">預估價格</span><strong class="'+(hasPrice?'wish-price-value':'wish-price-empty')+'">'+price+'</strong></div>'+
       '</div>'+
       '<div class="dine-card-summary">'+esc(o.note||'尚無備註')+'</div>'+
@@ -3435,7 +3447,7 @@ oth.onclick=e=>{
   const wishSave=e.target.closest('[data-wish-save]');
   if(wishSave){if(RO||voterRestricted())return;if(collectionPhotoPending.has(WISH_DRAFT)){flash('圖片處理中，請稍候');return}const o=WISH_DRAFT||{};if(!(o.t||'').trim()){flash('請先輸入商品名稱');oth.querySelector('[data-wdraft][data-f="t"]')?.focus();return}if(o._shopCustom&&!String(o.shop||'').trim()){flash('請輸入自訂店家名稱');oth.querySelector('.wish-shop-custom input')?.focus();return}const item={t:(o.t||'').trim(),price:o.price||'',cur:o.cur||S.fc,cat:o.cat||'其他',extraPlaces:o.extraPlaces||'',shop:typeof o.shop==='string'?canonicalWishShop(o.shop):null,note:o.note||'',imgs:o.imgs||[],id:WISH_EDIT>=0?(S.wish[WISH_EDIT]?.id||uid()):uid(),done:WISH_EDIT>=0?!!S.wish[WISH_EDIT]?.done:false};if(WISH_EDIT>=0)S.wish[WISH_EDIT]=Object.assign({},S.wish[WISH_EDIT],item);else S.wish.push(item);finishCollectionEdit('wish');save();render();if(V==='wish'){for(const c of oth.querySelectorAll('.wish-card'))if(S.wish[c.dataset.i]===item)for(let d=c.closest('details');d;d=d.parentElement.closest('details'))d.open=true}flash('願望已儲存');return}
   const addToShop=e.target.closest('[data-wish-add-shop]');if(addToShop){if(!canUseManagement()||collectionEditActive('wish')||collectionPhotoPending.has(WISH_DRAFT)){flash('請先完成目前的願望編輯');return}if(WISH_DRAFT&&[WISH_DRAFT.t,WISH_DRAFT.price,WISH_DRAFT.note,(WISH_DRAFT.imgs||[]).length].some(Boolean)){flash('已有尚未儲存的願望，請先到資料管理完成');return}WISH_DRAFT={t:'',price:'',cur:S.fc||'JPY',cat:WF!=='全部'?WF:WC[0],shop:canonicalWishShop(addToShop.dataset.wishAddShop),note:'',imgs:[]};MANAGE_TAB='wish';V='manage';render();oth.querySelector('[data-wdraft][data-f="t"]')?.focus();return}
-  const wishEdit=e.target.closest('[data-wish-edit]');if(wishEdit){if(!beginCollectionEdit('wish'))return;WISH_EDIT=+wishEdit.dataset.wishEdit;WISH_DRAFT=JSON.parse(JSON.stringify(S.wish[WISH_EDIT]||{}));WISH_DRAFT.cat=wishType(WISH_DRAFT);if(typeof WISH_DRAFT.shop!=='string')WISH_DRAFT.shop=wishShop(WISH_DRAFT)||null;render();oth.querySelector('.wish-editor')?.scrollIntoView({behavior:'smooth',block:'start'});return}
+  const wishEdit=e.target.closest('[data-wish-edit]');if(wishEdit){if(!beginCollectionEdit('wish'))return;WISH_EDIT=+wishEdit.dataset.wishEdit;WISH_DRAFT=JSON.parse(JSON.stringify(S.wish[WISH_EDIT]||{}));WISH_DRAFT.cat=wishType(WISH_DRAFT);render();oth.querySelector('.wish-editor')?.scrollIntoView({behavior:'smooth',block:'start'});return}
   if(e.target.closest('[data-wish-cancel]')){if(collectionPhotoPending.has(WISH_DRAFT)){flash('圖片處理中，請稍候');return}finishCollectionEdit('wish');render();return}
   const wishImgDel=e.target.closest('[data-wish-img-del]');if(wishImgDel){WISH_DRAFT.imgs.splice(+wishImgDel.dataset.wishImgDel,1);render();return}
   const dineSave=e.target.closest('[data-dine-save]');
