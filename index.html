@@ -955,6 +955,28 @@ main:has(#tabs .tab[data-tab="4"][aria-selected="true"]){
 .wish-card .wish-card-status .wish-done input{width:18px;height:18px;accent-color:var(--dc);cursor:pointer}
 @media(max-width:420px){.wish-card .wish-card-meta{gap:6px 8px}.wish-card .wish-card-meta .wish-card-price{gap:3px 7px}.wish-card .wish-price-value{font-size:18px}}
 
+
+.notice-card{gap:12px}
+.notice-media{display:flex;align-items:flex-start;flex-direction:column;gap:8px;min-width:0}
+.notice-media:empty{display:none}
+.notice-media .trip-photo-strip{width:100%;max-width:100%;padding:0 0 3px;gap:8px}
+.notice-media .trip-photo-thumb{width:clamp(142px,40vw,220px);height:155px;flex:0 0 auto;object-fit:contain;background:var(--ft);border:1px solid var(--line);border-radius:10px}
+.notice-photo-add{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:7px 12px;border:1px dashed var(--acc);border-radius:9px;cursor:pointer;color:var(--ink);font-size:13px;font-weight:700;background:var(--ft)}
+.notice-photo-add input[hidden]{display:none!important}
+.notice-editor-photo{border:1px dashed var(--acc);border-radius:10px;padding:10px;background:var(--ft)}
+.notice-video-list{display:grid;gap:6px;min-width:0}
+.notice-video{display:flex;align-items:center;gap:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;border-radius:10px;padding:8px;min-width:0}
+.notice-video-thumb{width:90px;height:51px;object-fit:cover;border-radius:6px;flex:none}
+.notice-play{display:inline-flex;align-items:center;justify-content:center;background:#d83535;color:white;border-radius:99px;width:28px;height:28px;flex:none;font-size:13px}
+.notice-video strong{display:block;font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+.notice-video small{display:block;color:var(--sub);font-size:11px;margin-top:3px}
+.notice-preview{font-size:14px;line-height:1.55;color:var(--ink);max-height:6.2em;overflow:hidden;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical}
+.notice-fold{border:1px solid var(--line);border-radius:9px;padding:9px 11px;background:var(--ft);min-width:0}
+.notice-fold summary{cursor:pointer;font-size:14px;font-weight:700;color:var(--ink)}
+.notice-fold[open] summary{margin-bottom:9px}
+.notice-source summary{color:var(--sub);font-size:13px}
+.notice-source .notice-saved-note{margin-top:9px;color:var(--sub);font-size:13px}
+@media(max-width:420px){.notice-video-thumb{width:74px;height:42px}.notice-video{gap:7px}.notice-video .notice-play{display:none}.notice-media .trip-photo-thumb{height:140px}}
 </style>
 
 <style>
@@ -2318,15 +2340,30 @@ async function addNoticeDraftImgs(files){
     }
   }
 }
+function noticeRefs(value){
+  return String(value||'').split(/\r?\n/).map(line=>{
+    const m=line.trim().match(/^(?:(.*?)\s*[｜|]\s*)?(https?:\/\/\S+)$/i);
+    if(!m)return null;
+    try{const u=new URL(m[2]);if(!['https:','http:'].includes(u.protocol))return null;return {label:(m[1]||'').trim(),url:m[2],host:u.hostname.replace(/^www\./,'')};}catch(e){return null}
+  }).filter(Boolean);
+}
+function noticeVideoThumb(url){
+  try{const u=new URL(url),h=u.hostname.replace(/^www\./,'');let id=h==='youtu.be'?u.pathname.split('/')[1]:['youtube.com','m.youtube.com'].includes(h)?u.searchParams.get('v')||u.pathname.match(/^\/(?:shorts|embed)\/([^/]+)/)?.[1]:null;return /^[\w-]{11}$/.test(id||'')?'https://i.ytimg.com/vi/'+id+'/mqdefault.jpg':'';}catch(e){return ''}
+}
 function noticeCard(o,i,cats){
-  const safeLinks=v=>(v||'').split(/\r?\n/).map(u=>u.trim()).filter(u=>/^https?:\/\//i.test(u));
-  const buttons=(value,label,kind)=>{
-    const urls=safeLinks(value);
-    return urls.length?'<div class="notice-link-buttons">'+urls.map((u,n)=>'<a class="notice-link-btn" href="'+esc(u)+'" target="_blank" rel="noopener noreferrer"><span>'+(kind==='video'?'▶':'↗')+'</span> '+label+(urls.length>1?' '+(n+1):'')+'</a>').join('')+'</div>':'';
-  };
-  const search=[o.title,o.cat,o.content,o.links,o.videos,o.note].join(' ').toLowerCase();
-  const linkPart=(o.links||o.videos)?'<div class="notice-links-row">'+(o.links?'<div class="notice-link-group"><span class="notice-saved-label">相關網址</span>'+buttons(o.links,'開啟網址','link')+'</div>':'')+(o.videos?'<div class="notice-link-group"><span class="notice-saved-label">影音連結</span>'+buttons(o.videos,'開啟影音','video')+'</div>':'')+'</div>':'';
-  return '<article class="notice-card" data-notice-card data-cat="'+esc(o.cat||'其他')+'" data-search="'+esc(search)+'"><div class="notice-saved-head"><div><strong>'+esc(o.title||'未命名注意事項')+'</strong><span class="notice-category">'+esc(o.cat||'其他')+'</span></div>'+(RO?'':'<div class="notice-actions"><button class="btn" data-notice-edit="'+i+'">編輯</button><button class="btn del" data-x="notices" data-i="'+i+'">刪除</button></div>')+'</div>'+(o.content?'<div class="notice-saved-content">'+esc(o.content).replace(/\n/g,'<br>')+'</div>':'')+linkPart+(o.note?'<div class="notice-saved-label">補充備註</div><div class="notice-saved-note">'+esc(o.note).replace(/\n/g,'<br>')+'</div>':'')+tripGallery('notices',i,o)+'</article>';
+  const title=o.title||'未命名注意事項',content=String(o.content||'');
+  const links=noticeRefs(o.links),video=noticeRefs(o.videos);
+  const primaryCount=title.includes('Visit Japan Web')?1:title.includes('優惠券')?2:0;
+  const buttons=rows=>rows.length?'<div class="notice-link-buttons">'+rows.map(x=>'<a class="notice-link-btn" href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">↗ '+esc(x.label||x.host)+'</a>').join('')+'</div>':'';
+  const primary=links.slice(0,primaryCount),other=links.slice(primaryCount);
+  const videos=video.length?'<div class="notice-video-list"><span class="notice-saved-label">教學影片</span>'+video.map(x=>{const thumb=noticeVideoThumb(x.url);return '<a class="notice-video" href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">'+(thumb?'<img class="notice-video-thumb" src="'+esc(thumb)+'" loading="lazy" alt="" onerror="this.style.display=\'none\'">':'')+'<span class="notice-play" aria-hidden="true">▶</span><span><strong>'+esc(x.label||('觀看影片 · '+x.host))+'</strong><small>'+esc(x.host)+'</small></span></a>'}).join('')+'</div>':'';
+  const lines=content.split(/\r?\n/).filter(x=>x.trim()),preview=lines.slice(0,2).join('\n');
+  const body=content?(content.length>240?'<div class="notice-preview">'+esc(preview).replace(/\n/g,'<br>')+'</div><details class="notice-fold"><summary>展開完整注意事項</summary><div class="notice-saved-content">'+esc(content).replace(/\n/g,'<br>')+'</div></details>':'<div class="notice-saved-content">'+esc(content).replace(/\n/g,'<br>')+'</div>'):'';
+  const source=(other.length||o.note)?'<details class="notice-fold notice-source"><summary>官方來源與補充資料'+(other.length?'（'+other.length+'）':'')+'</summary>'+buttons(other)+(o.note?'<div class="notice-saved-note">'+esc(o.note).replace(/\n/g,'<br>')+'</div>':'')+'</details>':'';
+  const search=[title,o.cat,content,o.links,o.videos,o.note].join(' ').toLowerCase();
+  const gallery=tripGallery('notices',i,o);
+  return '<article class="notice-card" data-notice-card data-cat="'+esc(o.cat||'其他')+'" data-search="'+esc(search)+'"><div class="notice-saved-head"><div><strong>'+esc(title)+'</strong><span class="notice-category">'+esc(o.cat||'其他')+'</span></div>'+(RO?'':'<div class="notice-actions"><button class="btn" data-notice-edit="'+i+'">編輯</button><button class="btn del" data-x="notices" data-i="'+i+'">刪除</button></div>')+'</div>'+
+  '<div class="notice-media">'+gallery+(RO?'':'<label class="notice-photo-add">＋ 新增圖片<input type="file" accept="image/*" multiple data-img="noticeQuick" data-i="'+i+'" hidden></label>')+'</div>'+videos+buttons(primary)+body+source+'</article>';
 }
 function applyCollectionSearch(kind){
   const id=kind==='wish'?'wish-search':'dine-search';
@@ -2439,7 +2476,7 @@ function noticeCollectionEditor(){
     const cats=['交通','入境','住宿','安全','購物','行李','其他'];
     if(!RO&&!NOTICE_DRAFT)NOTICE_DRAFT=newNoticeDraft();
     const d=NOTICE_DRAFT||newNoticeDraft();
-    const noticeEditorHtml=`<div class="notice-intro">填完並儲存後，就能在注意事項清單中查看。</div><section class="notice-editor"><label>標題<input id="notice-title" data-notice-field="title" value="${esc(d.title)}" placeholder="例如：日本租車交通規則"></label><label>分類<select id="notice-cat" data-notice-field="cat">${cats.map(c=>'<option'+(c===d.cat?' selected':'')+'>'+c+'</option>').join('')}</select></label><label>內容<textarea id="notice-content" data-notice-field="content" rows="4" placeholder="輸入旅行提醒、規定或注意事項">${esc(d.content)}</textarea></label><label>相關網址<input id="notice-links" data-notice-field="links" type="url" value="${esc(d.links)}" placeholder="https://..."></label><label>影音連結<input id="notice-videos" data-notice-field="videos" type="url" value="${esc(d.videos)}" placeholder="YouTube、Threads 或其他影片網址"></label><label>補充備註<textarea id="notice-note" data-notice-field="note" rows="2" placeholder="其他補充資訊（可留空）">${esc(d.note)}</textarea></label><div><span class="sub">圖片（可選，可一次上傳多張）</span><div id="notice-draft-photos">${noticePhotosHtml(d)}</div></div><div class="notice-editor-actions"><button class="btn main" data-notice-save${d.pending?' disabled':''}>${d.row?'確定儲存':'確定新增'}</button><button class="btn" data-notice-cancel${d.row?'':' hidden'}>取消編輯</button></div></section>`;
+    const noticeEditorHtml=`<div class="notice-intro">填完並儲存後，就能在注意事項清單中查看。</div><section class="notice-editor"><label>標題<input id="notice-title" data-notice-field="title" value="${esc(d.title)}" placeholder="例如：日本租車交通規則"></label><label>分類<select id="notice-cat" data-notice-field="cat">${cats.map(c=>'<option'+(c===d.cat?' selected':'')+'>'+c+'</option>').join('')}</select></label><div class="notice-editor-photo"><span class="sub">圖片（可一次上傳多張）</span><div id="notice-draft-photos">${noticePhotosHtml(d)}</div></div><label>內容<textarea id="notice-content" data-notice-field="content" rows="4" placeholder="輸入旅行提醒、規定或注意事項">${esc(d.content)}</textarea></label><label>相關網址（每行一個，可寫「名稱｜網址」）<textarea id="notice-links" data-notice-field="links" rows="3" placeholder="官方入口｜https://...">${esc(d.links)}</textarea></label><label>教學影片（每行一個，可寫「名稱｜網址」）<textarea id="notice-videos" data-notice-field="videos" rows="3" placeholder="中文操作教學｜https://...">${esc(d.videos)}</textarea></label><label>補充備註<textarea id="notice-note" data-notice-field="note" rows="2" placeholder="其他補充資訊（可留空）">${esc(d.note)}</textarea></label><div class="notice-editor-actions"><button class="btn main" data-notice-save${d.pending?' disabled':''}>${d.row?'確定儲存':'確定新增'}</button><button class="btn" data-notice-cancel${d.row?'':' hidden'}>取消編輯</button></div></section>`;
     return noticeEditorHtml;
 }
 function peopleManagerHtml(){return '<section class="expense-people-box"><div class="expense-section-title">旅伴管理</div><div class="ppl">'+S.people.map((p,i)=>'<span class="pp"><input data-pp="'+i+'" value="'+esc(p)+'" aria-label="旅伴"><button class="btn del" data-delp="'+i+'" aria-label="刪除旅伴"'+(S.people.length<2?' disabled':'')+'>✕</button></span>').join('')+'<button class="btn" data-add="ppl">＋ 旅伴</button></div><p class="sub">刪除旅伴會連帶刪除由他付款的支出，請先確認。</p></section>'}
@@ -3243,6 +3280,11 @@ oth.addEventListener('change',e=>{
   const d=e.target.dataset;
   if(e.target.dataset.tf){TAX_DRAFT[e.target.dataset.tf]=e.target.value;updateTaxPreview();return}
   if(d.noticeField){if(!RO&&NOTICE_DRAFT)NOTICE_DRAFT[d.noticeField]=e.target.value;return}
+  if(d.img==='noticeQuick'){
+    const files=Array.from(e.target.files||[]),row=S.notices[+d.i];e.target.value='';
+    if(!files.length||!row||!beginCollectionEdit('notice'))return;
+    NOTICE_DRAFT=newNoticeDraft(row);render();$('notice-draft-photos')?.scrollIntoView({behavior:'smooth',block:'center'});addNoticeDraftImgs(files);return;
+  }
   if(d.img==='noticeDraft'){addNoticeDraftImgs(e.target.files);return}
   if(e.target.id==='notice-filter-cat'){applyNoticeFilters();return}
   if((d.k==='pack'||d.k==='wish')&&d.f==='cat'){render();return}
